@@ -1,0 +1,69 @@
+// Automation runner: data -> validation -> refinement -> per-instrument selection -> account simulation -> dashboard build.
+// Usage: node scripts/runner.js            (real data; needs ALPHAVANTAGE_API_KEY for stocks/FX/India)
+//        node scripts/runner.js --demo     (synthetic data, for testing the pipeline only)
+const fs = require("fs"), path = require("path");
+const ROOT = path.join(__dirname, ".."); const G = require(path.join(ROOT, "src/engine.js")); const R = require(path.join(ROOT, "src/research.js"));
+const DEMO = process.argv.includes("--demo");
+const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf8"));
+const stateF = path.join(ROOT, "state.json"); let state = {}; try { state = JSON.parse(fs.readFileSync(stateF, "utf8")); } catch (e) {}
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+async function getBars(sym, asset) {
+  if (DEMO) { const { synth } = require(path.join(ROOT, "test/synth.js")); let h = 0; for (const ch of sym) h = (h * 31 + ch.charCodeAt(0)) % 99991;
+    const b = synth(2600, h + 11, asset === "crypto" ? 20000 : asset === "fx" ? 1.1 : 100); const shift = Date.now() - 864e5 - b[b.length - 1].t; return { sym, asset, source: "synthetic", bars: b.map(x => Object.assign({}, x, { t: x.t + shift })) }; }
+  return require(path.join(ROOT, "src/data.js")).load(sym, asset, path.join(ROOT, "data"));
+}
+const stratMeta = id => R.strategies.find(s => s.engineId === id);
+const compatOf = (id, asset) => { const m = stratMeta(id); const v = m && m.compat && m.compat[asset]; return v && !/^no/.test(v) ? v : null; };
+const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.exit, stop0: t.stop0, R: t.R, why: t.why, regime: t.regime });
+
+(async () => {
+  const results = [], errors = [], series = {};
+  for (const [asset, syms] of Object.entries(cfg.universe)) for (const sym of syms) {
+    try { const d = await getBars(sym, asset); if (!d.bars || d.bars.length < 300) throw new Error("not enough history (" + (d.bars ? d.bars.length : 0) + " bars)"); series[sym] = d; log("data", sym, d.bars.length, d.source, d.stale ? "(STALE: " + d.error + ")" : ""); }
+    catch (e) { errors.push({ sym, asset, error: String(e.message || e) }); log("ERROR", sym, e.message); }
+  }
+  for (const [sym, d] of Object.entries(series)) {
+    const asset = d.asset, bars = d.bars, regs = G.regimes(bars); const benchSym = cfg.benchmarks[asset]; const bench = benchSym && series[benchSym] && benchSym !== sym ? series[benchSym].bars : null;
+    const rows = [];
+    for (const id of Object.keys(G.STRATS)) { const compat = compatOf(id, asset); if (!compat) continue;
+      const meta = stratMeta(id); const opts = { asset, regimes: regs, bench, regimeTags: meta ? meta.regime : [] };
+      const v = G.validate(bars, id, opts);
+      if (v.verdict === "NEEDS_INTRADAY") { rows.push({ strat: id, name: G.STRATS[id].name, compat, verdict: v.verdict, reasons: v.reasons }); continue; }
+      const rf = G.refine(bars, id, opts); const run = rf.chosenRun; const chosen = rf.variants.find(x => x.id === rf.chosen);
+      // the verdict is re-checked on the chosen variant so a refinement can't sneak a failed strategy through
+      const verdict = rf.chosen === "base" ? v.verdict : (chosen.all.trades >= 30 && chosen.all.profitFactor > 1.2 && chosen.oos.trades >= 10 && chosen.oos.profitFactor > 1.05 && chosen.all.maxDD < 0.35 && v.verdict !== "FAILED" ? "VALIDATED" : v.verdict);
+      rows.push({ strat: id, name: G.STRATS[id].name, compat, verdict, reasons: v.reasons, metrics: v.base.metrics, is: v.is, oos: v.oos, mc: v.mc, sens: v.sens, regimeStats: v.regimeStats,
+        refinement: { chosen: rf.chosen, variants: rf.variants }, chosenAll: chosen.all, chosenOOS: chosen.oos,
+        trades: run.trades.map(trim), open: run.open ? { t0: run.open.t0, side: run.open.side, entry: run.open.entry, stop: run.open.stop, stop0: run.open.stop0, target: run.open.target, mark: run.open.mark, prevMark: run.open.prevMark, R: run.open.R } : null,
+        pending: run.pending ? run.pending.map(o => ({ side: o.side, type: o.type, price: o.price != null ? o.price : null, offset: o.offset || null })) : null,
+        curve: run.curve.filter((_, k) => k % 5 === 0).map(c => [c.t, Math.round(c.eq)]) });
+    }
+    const picks = G.selectForInstrument(rows.filter(r => r.metrics).map(r => ({ strat: r.strat, verdict: r.verdict, oos: r.chosenOOS, all: r.chosenAll }))).map(p => p.strat);
+    const last = bars[bars.length - 1];
+    results.push({ sym, asset, source: d.source, stale: !!d.stale, n: bars.length, from: bars[0].t, to: last.t, last: last.c, chg: last.c / bars[bars.length - 2].c - 1, regimeNow: regs[regs.length - 1], rows, picks,
+      spark: bars.slice(-120).map(b => +b.c.toPrecision(6)) });
+    log("tested", sym, rows.map(r => r.strat + ":" + r.verdict[0]).join(" "), "picks:", picks.join(",") || "none");
+  }
+  // ---- accounts ----
+  const costOf = a => G.ASSET[a].costBps; const asOf = Math.max(...Object.values(series).map(d => d.bars[d.bars.length - 1].t));
+  const mkCands = (keys) => { const c = []; for (const r of results) for (const row of r.rows) if (row.trades && keys.has(r.sym + "|" + row.strat)) c.push({ symbol: r.sym, asset: r.asset, strat: row.strat, trades: row.trades, open: row.open, enabled: true, costBps: costOf(r.asset), lastT: r.to }); return c; };
+  const proposed = new Set(results.flatMap(r => r.picks.map(p => r.sym + "|" + p)));
+  const approved = new Set(cfg.approved || []);
+  if (approved.size && !state.accountStart) { state.accountStart = asOf; log("account track record starts", new Date(asOf).toISOString()); }
+  if (!approved.size) delete state.accountStart;
+  const riskCfg = Object.assign({}, cfg.risk, { startEquity: cfg.account.startEquity, asOf });
+  const oosStart = Math.min(...results.map(r => r.from + (r.to - r.from) * 0.7));
+  const live = G.accountSim(mkCands(approved), Object.assign({}, riskCfg, { start: state.accountStart || asOf }));
+  const oosBook = G.accountSim(mkCands(proposed), Object.assign({}, riskCfg, { start: oosStart }));
+  const readiness = G.liveReadiness(live, cfg.broker);
+  const strip = a => Object.assign({}, a, { fills: a.fills.slice(0, 1500), log: a.log.slice(0, 600), closed: a.closed.slice(0, 1500) });
+  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
+    research: R, results, account: strip(live), oosBook: strip(oosBook), readiness };
+  fs.mkdirSync(path.join(ROOT, "docs"), { recursive: true });
+  const json = JSON.stringify(out); fs.writeFileSync(path.join(ROOT, "docs/data.json"), json);
+  const tpl = fs.readFileSync(path.join(ROOT, "src/dashboard.html"), "utf8");
+  fs.writeFileSync(path.join(ROOT, "docs/index.html"), tpl.replace("/*__DATA__*/null", json.replace(/<\/script/gi, "<\\/script")));
+  fs.writeFileSync(stateF, JSON.stringify(state, null, 2));
+  log("built docs/index.html", (json.length / 1e6).toFixed(2) + " MB", "proposed", proposed.size, "approved", approved.size, "errors", errors.length);
+})().catch(e => { console.error(e); process.exit(1); });

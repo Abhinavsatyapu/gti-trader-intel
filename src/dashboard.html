@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GTI · Multi-Strategy Book</title>
+<style>
+:root{--bg:#07090d;--p1:#0d1117;--p2:#121821;--ln:#1d2633;--ln2:#283344;--tx:#d7dee8;--mu:#7d8a9c;--dim:#55616f;--acc:#f0b429;--cy:#4cc9f0;--up:#22c55e;--dn:#ef4444;--warn:#f59e0b;
+--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 var(--sans);-webkit-text-size-adjust:100%}
+.mono,td.n,th.n,.kv b{font-family:var(--mono);font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--ln);background:linear-gradient(#0b0f15,#080b10);position:sticky;top:0;z-index:20;flex-wrap:wrap}
+.logo{font-weight:800;letter-spacing:.14em;font-size:13px;color:var(--acc)}.logo span{color:var(--tx);font-weight:500;letter-spacing:.04em;margin-left:8px}
+.pill{font:600 10.5px var(--mono);padding:3px 7px;border:1px solid var(--ln2);border-radius:3px;color:var(--mu);letter-spacing:.06em}
+.pill.env{color:#0b0e13;background:var(--acc);border-color:var(--acc)}.pill.env.live{background:var(--up);border-color:var(--up)}
+.hdr-r{margin-left:auto;display:flex;gap:12px;align-items:center;color:var(--mu);font:11px var(--mono)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up);display:inline-block;box-shadow:0 0 8px var(--up);margin-right:6px}
+select,button,input{background:var(--p2);color:var(--tx);border:1px solid var(--ln2);border-radius:4px;font:12px var(--sans);padding:5px 8px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));border-bottom:1px solid var(--ln);background:var(--p1)}
+.kpi{padding:10px 14px;border-right:1px solid var(--ln)}.kpi .l{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--mu)}.kpi .v{font:600 17px var(--mono);margin-top:3px;white-space:nowrap}.kpi .s{font:11px var(--mono);color:var(--mu)}
+nav{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--ln);background:var(--p1);overflow-x:auto;position:sticky;top:49px;z-index:15}
+nav a{padding:10px 13px;color:var(--mu);text-decoration:none;font-weight:600;font-size:12px;letter-spacing:.03em;border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}
+nav a.on{color:var(--tx);border-color:var(--acc)}nav a:hover{color:var(--tx)}
+main{padding:14px 16px 40px}.grid{display:grid;gap:12px}.g2{grid-template-columns:2fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g11{grid-template-columns:1fr 1fr}
+@media(max-width:1000px){.g2,.g3,.g11{grid-template-columns:1fr}}
+.card{background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.card h3{margin:0;padding:9px 12px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:8px;background:var(--p2)}
+.card h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+.pad{padding:12px}.tw{overflow:auto;max-height:560px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{position:sticky;top:0;background:var(--p2);color:var(--mu);font-weight:600;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:7px 9px;border-bottom:1px solid var(--ln2);white-space:nowrap;cursor:pointer}
+td{padding:6px 9px;border-bottom:1px solid #141b25;white-space:nowrap}tr:hover td{background:#111823}th.n,td.n{text-align:right}
+.up{color:var(--up)}.dn{color:var(--dn)}.mu{color:var(--mu)}.acc{color:var(--acc)}.warn{color:var(--warn)}
+.tag{display:inline-block;font:600 10px var(--mono);padding:2px 6px;border-radius:3px;letter-spacing:.04em;border:1px solid}
+.V{color:var(--up);border-color:#1f5f38;background:#0d2418}.M{color:var(--warn);border-color:#6b4b12;background:#24190a}.F{color:var(--dn);border-color:#6b1f1f;background:#250d0d}.I{color:var(--mu);border-color:var(--ln2);background:#10151c}.X{color:var(--cy);border-color:#1d4b5c;background:#0a1d24}
+.ev{font:600 9.5px var(--mono);padding:1px 5px;border-radius:3px;margin-left:6px;vertical-align:middle}.ev.DISCLOSED{background:#0d2418;color:var(--up)}.ev.SECONDARY{background:#0a1d24;color:var(--cy)}.ev.INFERRED{background:#24190a;color:var(--warn)}.ev.o{background:#161c25;color:var(--mu)}
+canvas{display:block;width:100%}
+.mx td{text-align:center;padding:4px}.cell{display:block;padding:5px 4px;border-radius:3px;font:600 10.5px var(--mono);cursor:pointer;border:1px solid transparent}.cell:hover{border-color:var(--acc)}
+.cell.V{background:#0d2418}.cell.M{background:#21180b}.cell.F{background:#200c0c}.cell.I,.cell.X{background:#10151c}.cell.pick{outline:1px solid var(--acc)}
+.bar{height:6px;background:#1a222d;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--cy)}
+.lim{display:grid;grid-template-columns:180px 1fr 90px;gap:10px;align-items:center;padding:7px 12px;border-bottom:1px solid #141b25}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1px;background:var(--ln)}.kv div{background:var(--p1);padding:8px 10px}.kv span{display:block;color:var(--mu);font-size:10px;text-transform:uppercase;letter-spacing:.08em}.kv b{font-size:14px}
+.drawer{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:50}.drawer.on{display:block}
+.drawer .in{position:absolute;right:0;top:0;bottom:0;width:min(980px,100%);background:var(--bg);border-left:1px solid var(--ln2);overflow:auto;padding:14px 16px}
+.x{float:right}.notice{padding:10px 14px;border:1px solid #6b4b12;background:#1c1408;color:#f6d38b;border-radius:6px;margin-bottom:12px}
+.demo{background:#3b0d0d;border-color:#7f1d1d;color:#fecaca}
+.log{font:11.5px var(--mono)}.log div{padding:3px 12px;border-bottom:1px solid #121821}.log .good{color:var(--up)}.log .bad{color:var(--dn)}.log .warn{color:var(--warn)}
+.filters{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+ul.rules{margin:0;padding:6px 12px 10px 28px}ul.rules li{margin:4px 0}
+a{color:var(--cy)}.small{font-size:11px}.sec{display:none}.sec.on{display:block}
+.spark{width:110px;height:26px}
+</style></head><body>
+<header>
+  <div class="logo">GTI<span>Multi-Strategy Book</span></div>
+  <span class="pill" id="acct">—</span><span class="pill env" id="env">SIM</span>
+  <label class="small mu">Book <select id="book"></select></label>
+  <div class="hdr-r"><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span></div>
+</header>
+<div class="kpis" id="kpis"></div>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div class="drawer" id="drawer"><div class="in" id="drawerIn"></div></div>
+<script>
+const EMBED = /*__DATA__*/null;
+let D = EMBED, BOOK = "account", SORT = {};
+const $ = s => document.querySelector(s), esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const n0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }), n2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (v, sign) => v == null || isNaN(v) ? "—" : (sign && v > 0 ? "+" : v < 0 ? "−" : "") + "$" + n2.format(Math.abs(v));
+const money0 = (v, sign) => v == null || isNaN(v) ? "—" : (sign && v > 0 ? "+" : v < 0 ? "−" : "") + "$" + n0.format(Math.abs(v));
+const pct = (v, d = 2, sign) => v == null || isNaN(v) ? "—" : (sign && v > 0 ? "+" : "") + (v * 100).toFixed(d) + "%";
+const px = v => v == null || isNaN(v) ? "—" : v >= 1000 ? n2.format(v) : v >= 1 ? v.toFixed(2) : v.toPrecision(4);
+const f2 = v => v === Infinity ? "∞" : v == null || isNaN(v) ? "—" : v.toFixed(2);
+const cls = v => v > 0 ? "up" : v < 0 ? "dn" : "mu";
+const dt = t => t ? new Date(t).toISOString().slice(0, 10) : "—", dtt = t => t ? new Date(t).toISOString().replace("T", " ").slice(0, 16) : "—";
+const VCLS = { VALIDATED: "V", MARGINAL: "M", FAILED: "F", INSUFFICIENT: "I", NEEDS_INTRADAY: "X" }, VSH = { VALIDATED: "PASS", MARGINAL: "MARG", FAILED: "FAIL", INSUFFICIENT: "N<30", NEEDS_INTRADAY: "INTRA" };
+const ASSETL = { us_equity: "US Equities", india_equity: "India Equities", crypto: "Crypto", fx: "FX", futures: "Futures (ETF proxy)", options: "Options" };
+const SNAME = id => (D.research.strategies.find(s => s.engineId === id) || {}).name || id;
+const book = () => BOOK === "account" ? D.account : D.oosBook;
+
+const TABS = [["portfolio", "Portfolio"], ["positions", "Positions"], ["blotter", "Blotter"], ["trades", "Trade Log"], ["risk", "Risk"], ["lab", "Strategy Lab"], ["instruments", "Instruments"], ["regimes", "Regimes"], ["research", "Research"], ["execution", "Execution"]];
+let TAB = (location.hash || "#portfolio").slice(1);
+
+function header() {
+  const m = D.meta; $("#acct").textContent = m.account.id + " · " + m.account.baseCurrency;
+  const live = D.readiness && D.readiness.ready; $("#env").textContent = live ? "LIVE" : "SIM"; $("#env").className = "pill env" + (live ? " live" : "");
+  $("#asof").textContent = "Data as of " + dtt(m.asOf) + " UTC · built " + dtt(m.built);
+  const sel = $("#book"); sel.innerHTML = `<option value="account">Strategy book${m.approved.length ? "" : " (awaiting approval)"}</option><option value="oos">Backtest · out-of-sample book</option>`; sel.value = BOOK;
+  sel.onchange = () => { BOOK = sel.value; render(); };
+}
+function kpis() {
+  const b = book(), s = b.stats, ret = b.nav / b.startEquity - 1;
+  const K = [["Net Asset Value", money0(b.nav), "start " + money0(b.startEquity)], ["Day P&L", `<span class="${cls(b.dayPnl)}">${money(b.dayPnl, 1)}</span>`, pct(b.dayPnl / b.nav, 2, 1)],
+    ["Realized P&L", `<span class="${cls(b.realized)}">${money(b.realized, 1)}</span>`, s.trades + " closed"], ["Unrealized P&L", `<span class="${cls(b.unrealized)}">${money(b.unrealized, 1)}</span>`, b.open.length + " open"],
+    ["Total Return", `<span class="${cls(ret)}">${pct(ret, 2, 1)}</span>`, "since " + dt(b.start)], ["Gross / Net Exp.", pct(b.grossPct, 0) + " / " + pct(b.netPct, 0), money0(b.gross)],
+    ["Open Risk", money0(b.openRisk), pct(b.openRisk / b.nav, 2)], ["Win Rate", pct(s.winRate, 1), "PF " + f2(s.pf)], ["Max Drawdown", `<span class="dn">${pct(-s.maxDD, 2)}</span>`, b.halted ? '<span class="dn">KILL SWITCH</span>' : "limit " + pct(D.meta.risk.killSwitchDD, 0)]];
+  $("#kpis").innerHTML = K.map(k => `<div class="kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
+}
+function nav() { $("#nav").innerHTML = TABS.map(t => `<a class="${t[0] === TAB ? "on" : ""}" data-t="${t[0]}">${t[1]}</a>`).join(""); document.querySelectorAll("#nav a").forEach(a => a.onclick = () => { TAB = a.dataset.t; location.hash = TAB; render(); }); }
+
+// ---------- charts ----------
+function cv(id, h) { const c = document.getElementById(id); if (!c) return null; const r = window.devicePixelRatio || 1, w = c.clientWidth; c.width = w * r; c.height = h * r; c.style.height = h + "px"; const g = c.getContext("2d"); g.scale(r, r); return { g, w, h }; }
+function lineChart(id, pts, h = 240, opt = {}) { const C = cv(id, h); if (!C || pts.length < 2) { if (C) { C.g.fillStyle = "#55616f"; C.g.font = "12px sans-serif"; C.g.fillText("No history yet", 12, 22); } return; }
+  const { g, w } = C, L = 64, Rr = 12, T = 10, B = opt.dd ? 70 : 24; const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = (y1 - y0) * 0.06 || 1;
+  const X = x => L + (x - x0) / (x1 - x0 || 1) * (w - L - Rr), Y = y => T + (1 - (y - y0 + pad) / (y1 - y0 + 2 * pad)) * (h - T - B);
+  g.strokeStyle = "#1a2230"; g.fillStyle = "#7d8a9c"; g.font = "10px " + getComputedStyle(document.body).getPropertyValue("--mono"); g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const v = y0 - pad + (y1 - y0 + 2 * pad) * k / 4, yy = Y(v); g.beginPath(); g.moveTo(L, yy); g.lineTo(w - Rr, yy); g.stroke(); g.fillText(opt.fmt ? opt.fmt(v) : n0.format(v), 4, yy + 3); }
+  for (let k = 0; k <= 4; k++) { const t = x0 + (x1 - x0) * k / 4; g.fillText(dt(t), Math.min(X(t) - 26, w - 70), h - B + 14); }
+  const grad = g.createLinearGradient(0, T, 0, h - B); grad.addColorStop(0, "rgba(76,201,240,.28)"); grad.addColorStop(1, "rgba(76,201,240,0)");
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.lineTo(X(x1), h - B); g.lineTo(X(x0), h - B); g.closePath(); g.fillStyle = grad; g.fill();
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = "#4cc9f0"; g.lineWidth = 1.6; g.stroke();
+  if (opt.dd) { let pk = -Infinity; const dd = pts.map(p => { pk = Math.max(pk, p[1]); return [p[0], p[1] / pk - 1]; }); const mn = Math.min(...dd.map(d => d[1]), -0.001), top = h - B + 24, bh = B - 30;
+    g.fillStyle = "rgba(239,68,68,.35)"; g.beginPath(); g.moveTo(X(x0), top); dd.forEach(d => g.lineTo(X(d[0]), top + d[1] / mn * bh)); g.lineTo(X(x1), top); g.closePath(); g.fill();
+    g.fillStyle = "#7d8a9c"; g.fillText("DD " + (mn * 100).toFixed(1) + "%", 4, top + bh); }
+}
+function barsChart(id, items, h = 200) { const C = cv(id, h); if (!C) return; const { g, w } = C; if (!items.length) { g.fillStyle = "#55616f"; g.font = "12px sans-serif"; g.fillText("No data", 12, 20); return; }
+  const mx = Math.max(...items.map(i => Math.abs(i[1])), 1), rowH = Math.min(26, (h - 10) / items.length), L = 200, mid = L + (w - L - 70) / 2;
+  g.font = "11px sans-serif"; items.forEach((it, k) => { const y = 6 + k * rowH, bw = (w - L - 70) / 2 * Math.abs(it[1]) / mx; g.fillStyle = "#aab4c3"; g.fillText(it[0].slice(0, 30), 6, y + rowH * 0.62);
+    g.fillStyle = it[1] >= 0 ? "#22c55e" : "#ef4444"; g.fillRect(it[1] >= 0 ? mid : mid - bw, y + 4, bw, rowH - 8); g.fillStyle = "#d7dee8"; g.font = "10.5px monospace"; g.fillText(money0(it[1], 1), w - 66, y + rowH * 0.62); g.font = "11px sans-serif"; });
+  g.strokeStyle = "#283344"; g.beginPath(); g.moveTo(mid, 2); g.lineTo(mid, h - 2); g.stroke(); }
+function spark(vals) { if (!vals || vals.length < 2) return ""; const mn = Math.min(...vals), mx = Math.max(...vals), w = 110, h = 26; const p = vals.map((v, i) => `${(i / (vals.length - 1) * w).toFixed(1)},${(h - 2 - (v - mn) / (mx - mn || 1) * (h - 4)).toFixed(1)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${vals[vals.length - 1] >= vals[0] ? "#22c55e" : "#ef4444"}" stroke-width="1.3" points="${p}"/></svg>`; }
+
+// ---------- tables ----------
+function table(id, cols, rows, opts = {}) { const st = SORT[id]; if (st) { const c = cols[st.i]; rows = [...rows].sort((a, b) => { const x = c.v(a), y = c.v(b); return (x > y ? 1 : x < y ? -1 : 0) * st.d; }); }
+  const lim = opts.limit || 800; const body = rows.slice(0, lim).map(r => `<tr${opts.click ? ` data-k="${esc(opts.key(r))}" style="cursor:pointer"` : ""}>${cols.map(c => `<td class="${c.n ? "n" : ""}">${c.f ? c.f(r) : esc(c.v(r))}</td>`).join("")}</tr>`).join("");
+  return `<div class="tw"><table data-tid="${id}"><thead><tr>${cols.map((c, i) => `<th class="${c.n ? "n" : ""}" data-i="${i}">${c.h}${st && st.i === i ? (st.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="mu" style="padding:16px">${opts.empty || "No records"}</td></tr>`}</tbody></table></div>${rows.length > lim ? `<div class="pad small mu">Showing ${lim} of ${rows.length}</div>` : ""}`; }
+function wireTables() { document.querySelectorAll("table[data-tid] th").forEach(th => th.onclick = () => { const id = th.closest("table").dataset.tid, i = +th.dataset.i; const s = SORT[id]; SORT[id] = { i, d: s && s.i === i ? -s.d : -1 }; render(); }); }
+
+// ---------- sections ----------
+const notice = () => { let h = ""; if (D.meta.demo) h += `<div class="notice demo"><b>DEMO DATA.</b> This build uses synthetic prices to test the pipeline. Numbers are not market results.</div>`;
+  if (BOOK === "account" && !D.meta.approved.length) h += `<div class="notice">No strategies approved for the book yet. Review the selections in <b>Strategy Lab</b>; switch <b>Book</b> to “Backtest · out-of-sample” to see how the proposed set traded on data it was never tuned on.</div>`;
+  if (BOOK === "oos") h += `<div class="notice" style="border-color:var(--ln2);background:var(--p1);color:var(--mu)">Backtest book: the proposed strategies traded together over the last 30% of history with the book's risk limits. The strategies were chosen partly <i>because</i> they did well in that window, so treat this as an upper bound — the strategy book's own forward record is the real test.</div>`;
+  if (D.meta.errors.length) h += `<div class="notice">Data issues: ${D.meta.errors.map(e => esc(e.sym) + " — " + esc(e.error)).join("; ")}</div>`; return h; };
+function secPortfolio() { const b = book();
+  const months = {}; for (const t of b.closed) { const k = new Date(t.t1).toISOString().slice(0, 7); months[k] = (months[k] || 0) + t.pnl; }
+  const yrs = [...new Set(Object.keys(months).map(k => k.slice(0, 4)))].sort().reverse();
+  const heat = yrs.map(y => `<tr><td class="mu">${y}</td>${Array.from({ length: 12 }, (_, m) => { const v = months[y + "-" + String(m + 1).padStart(2, "0")]; const a = v == null ? 0 : Math.min(1, Math.abs(v) / (b.startEquity * 0.03));
+    return `<td class="n" style="background:${v == null ? "transparent" : v >= 0 ? `rgba(34,197,94,${0.12 + a * 0.5})` : `rgba(239,68,68,${0.12 + a * 0.5})`}">${v == null ? "" : money0(v, 1)}</td>`; }).join("")}<td class="n ${cls(yrs.length ? Object.entries(months).filter(e => e[0].startsWith(y)).reduce((s, e) => s + e[1], 0) : 0)}">${money0(Object.entries(months).filter(e => e[0].startsWith(y)).reduce((s, e) => s + e[1], 0), 1)}</td></tr>`).join("");
+  const bs = Object.entries(b.byStrategy).map(([k, v]) => [SNAME(k), v.realized + v.unreal]).sort((x, y) => y[1] - x[1]), ba = Object.entries(b.byAsset).map(([k, v]) => [ASSETL[k] || k, v.realized + v.unreal]).sort((x, y) => y[1] - x[1]);
+  return notice() + `<div class="grid g2"><div class="card"><h3>NAV & drawdown<span class="r mono">${money0(b.nav)}</span></h3><div class="pad"><canvas id="cNav"></canvas></div></div>
+  <div class="card"><h3>Book statistics</h3><div class="kv">${[["Closed trades", b.stats.trades], ["Win rate", pct(b.stats.winRate, 1)], ["Profit factor", f2(b.stats.pf)], ["Avg winner", money0(b.stats.avgWin)], ["Avg loser", money0(b.stats.avgLoss)],
+    ["Payoff ratio", f2(b.stats.avgLoss ? Math.abs(b.stats.avgWin / b.stats.avgLoss) : null)], ["Realized today", money0(b.realizedToday, 1)], ["Max drawdown", pct(b.stats.maxDD, 2)], ["Track record", b.stats.days.toFixed(0) + " days"], ["Risk / trade", pct(b.cfg.riskPerTrade, 2)]].map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("")}</div></div></div>
+  <div class="grid g11" style="margin-top:12px"><div class="card"><h3>P&L attribution · strategy</h3><div class="pad"><canvas id="cStrat"></canvas></div></div><div class="card"><h3>P&L attribution · asset class</h3><div class="pad"><canvas id="cAsset"></canvas></div></div></div>
+  <div class="card" style="margin-top:12px"><h3>Monthly realized P&L</h3><div class="tw"><table><thead><tr><th></th>${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ").map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Year</th></tr></thead><tbody>${heat || `<tr><td colspan="14" class="mu" style="padding:16px">No closed trades yet</td></tr>`}</tbody></table></div></div>
+  <div class="card" style="margin-top:12px"><h3>Open positions<span class="r small mu">top 10 by notional</span></h3>${posTable(b.open.slice().sort((x, y) => y.notional - x.notional).slice(0, 10))}</div>`;
+}
+function after_portfolio() { const b = book(); lineChart("cNav", b.curve.map(c => [c.t, c.eq]), 260, { dd: true });
+  barsChart("cStrat", Object.entries(b.byStrategy).map(([k, v]) => [SNAME(k), v.realized + v.unreal]).sort((x, y) => y[1] - x[1]), 200);
+  barsChart("cAsset", Object.entries(b.byAsset).map(([k, v]) => [ASSETL[k] || k, v.realized + v.unreal]).sort((x, y) => y[1] - x[1]), 200); }
+function posTable(rows) { return table("pos", [
+  { h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` }, { h: "Asset", v: r => r.asset, f: r => `<span class="mu">${ASSETL[r.asset] || r.asset}</span>` }, { h: "Strategy", v: r => r.strat, f: r => esc(SNAME(r.strat)) },
+  { h: "Side", v: r => r.side, f: r => `<span class="${r.side > 0 ? "up" : "dn"}">${r.side > 0 ? "LONG" : "SHORT"}</span>` }, { h: "Qty", n: 1, v: r => r.qty, f: r => n2.format(r.qty) },
+  { h: "Avg Px", n: 1, v: r => r.entry, f: r => px(r.entry) }, { h: "Mark", n: 1, v: r => r.mark, f: r => px(r.mark) }, { h: "Stop", n: 1, v: r => r.stop, f: r => px(r.stop) },
+  { h: "Notional", n: 1, v: r => r.notional, f: r => money0(r.notional) }, { h: "Unreal P&L", n: 1, v: r => r.unreal, f: r => `<span class="${cls(r.unreal)}">${money(r.unreal, 1)}</span>` },
+  { h: "Unreal %", n: 1, v: r => (r.mark / r.entry - 1) * r.side, f: r => `<span class="${cls((r.mark / r.entry - 1) * r.side)}">${pct((r.mark / r.entry - 1) * r.side, 2, 1)}</span>` },
+  { h: "R", n: 1, v: r => r.R, f: r => `<span class="${cls(r.R)}">${f2(r.R)}</span>` }, { h: "Day P&L", n: 1, v: r => r.dayChg, f: r => `<span class="${cls(r.dayChg)}">${money(r.dayChg, 1)}</span>` },
+  { h: "Opened", v: r => r.t0, f: r => dt(r.t0) }], rows, { empty: "Flat — no open positions" }); }
+function secPositions() { const b = book(); const tot = b.open.reduce((s, o) => s + o.unreal, 0);
+  return notice() + `<div class="card"><h3>Positions<span class="r mono">${b.open.length} open · unrealized <span class="${cls(tot)}">${money(tot, 1)}</span> · gross ${money0(b.gross)}</span></h3>${posTable(b.open)}</div>`; }
+let FILT = { q: "", asset: "", strat: "" };
+const filterBar = () => `<div class="filters"><input id="fq" placeholder="Search symbol / ID" value="${esc(FILT.q)}"><select id="fa"><option value="">All assets</option>${Object.keys(ASSETL).map(a => `<option value="${a}"${FILT.asset === a ? " selected" : ""}>${ASSETL[a]}</option>`).join("")}</select>
+  <select id="fs"><option value="">All strategies</option>${D.research.strategies.filter(s => s.engineId).map(s => `<option value="${s.engineId}"${FILT.strat === s.engineId ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select><button id="fcsv">Export CSV</button></div>`;
+const applyF = rows => rows.filter(r => (!FILT.q || (r.sym + " " + r.id).toLowerCase().includes(FILT.q.toLowerCase())) && (!FILT.asset || r.asset === FILT.asset) && (!FILT.strat || r.strat === FILT.strat));
+function wireFilters(rows, name) { const q = $("#fq"); if (!q) return; q.oninput = e => { FILT.q = e.target.value; render(); setTimeout(() => { const x = $("#fq"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 0); };
+  $("#fa").onchange = e => { FILT.asset = e.target.value; render(); }; $("#fs").onchange = e => { FILT.strat = e.target.value; render(); };
+  $("#fcsv").onclick = () => { const keys = Object.keys(rows[0] || {}); const csv = [keys.join(",")].concat(rows.map(r => keys.map(k => JSON.stringify(r[k] == null ? "" : r[k])).join(","))).join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = name + ".csv"; a.click(); }; }
+function secBlotter() { const rows = applyF(book().fills); return notice() + `<div class="card"><h3>Execution blotter<span class="r mono">${rows.length} fills</span></h3>${filterBar()}${table("fills", [
+  { h: "Time (UTC)", v: r => r.t, f: r => dtt(r.t) }, { h: "Trade ID", v: r => r.id, f: r => `<span class="mu mono">${r.id}</span>` }, { h: "Side", v: r => r.side, f: r => `<span class="${/BUY/.test(r.side) ? "up" : "dn"}">${r.side}</span>` },
+  { h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` }, { h: "Qty", n: 1, v: r => r.qty, f: r => n2.format(r.qty) }, { h: "Price", n: 1, v: r => r.px, f: r => px(r.px) }, { h: "Notional", n: 1, v: r => r.notional, f: r => money0(r.notional) },
+  { h: "Fees/Slip", n: 1, v: r => r.fee, f: r => money(r.fee) }, { h: "Realized", n: 1, v: r => r.realized || 0, f: r => r.realized == null ? '<span class="mu">—</span>' : `<span class="${cls(r.realized)}">${money(r.realized, 1)}</span>` },
+  { h: "Strategy", v: r => r.strat, f: r => esc(SNAME(r.strat)) }, { h: "Tag", v: r => r.tag, f: r => `<span class="mu">${esc(r.tag)}</span>` }], rows)}</div>`; }
+function secTrades() { const b = book(), rows = applyF(b.closed); const tot = rows.reduce((s, r) => s + r.pnl, 0), w = rows.filter(r => r.pnl > 0).length;
+  return notice() + `<div class="card"><h3>Closed trades<span class="r mono">${rows.length} trades · win ${pct(rows.length ? w / rows.length : 0, 1)} · realized <span class="${cls(tot)}">${money(tot, 1)}</span></span></h3>${filterBar()}${table("closed", [
+  { h: "ID", v: r => r.id, f: r => `<span class="mu mono">${r.id}</span>` }, { h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` }, { h: "Strategy", v: r => r.strat, f: r => esc(SNAME(r.strat)) },
+  { h: "Side", v: r => r.side, f: r => `<span class="${r.side > 0 ? "up" : "dn"}">${r.side > 0 ? "LONG" : "SHORT"}</span>` }, { h: "Qty", n: 1, v: r => r.qty, f: r => n2.format(r.qty) },
+  { h: "Entry", v: r => r.t0, f: r => dt(r.t0) }, { h: "Entry Px", n: 1, v: r => r.entry, f: r => px(r.entry) }, { h: "Exit", v: r => r.t1, f: r => dt(r.t1) }, { h: "Exit Px", n: 1, v: r => r.exit, f: r => px(r.exit) },
+  { h: "Stop", n: 1, v: r => r.stop, f: r => px(r.stop) }, { h: "Hold (d)", n: 1, v: r => r.hold, f: r => r.hold.toFixed(0) }, { h: "Exit reason", v: r => r.why, f: r => `<span class="mu">${esc(r.why)}</span>` },
+  { h: "Fees", n: 1, v: r => r.fees, f: r => money(r.fees) }, { h: "Realized P&L", n: 1, v: r => r.pnl, f: r => `<span class="${cls(r.pnl)}">${money(r.pnl, 1)}</span>` }, { h: "R", n: 1, v: r => r.R, f: r => `<span class="${cls(r.R)}">${f2(r.R)}</span>` }], rows)}</div>
+  <div class="card" style="margin-top:12px"><h3>Event log</h3><div class="log tw" style="max-height:340px">${b.log.slice(0, 400).map(l => `<div class="${l.lvl}">${dtt(l.t)}  ${esc(l.msg)}</div>`).join("") || '<div class="mu">No events</div>'}</div></div>`; }
+function secRisk() { const b = book(), r = D.meta.risk, nav = b.nav; const per = {}; b.open.forEach(o => per[o.asset] = (per[o.asset] || 0) + 1);
+  const dd = b.stats.maxDD, curDD = (() => { let pk = -Infinity, last = 0; b.curve.forEach(c => { pk = Math.max(pk, c.eq); last = 1 - c.eq / pk; }); return last; })();
+  const lim = (l, u, cap, txt) => { const f = Math.min(1, cap ? u / cap : 0); return `<div class="lim"><span>${l}</span><div class="bar"><i style="width:${(f * 100).toFixed(0)}%;background:${f > 0.85 ? "var(--dn)" : f > 0.6 ? "var(--warn)" : "var(--cy)"}"></i></div><span class="mono small" style="text-align:right">${txt}</span></div>`; };
+  const expo = {}; b.open.forEach(o => { expo[o.asset] = expo[o.asset] || { g: 0, n: 0, risk: 0 }; expo[o.asset].g += o.notional; expo[o.asset].n += o.side * o.notional; expo[o.asset].risk += o.risk$; });
+  return notice() + `<div class="grid g11"><div class="card"><h3>Limit utilisation</h3>
+  ${lim("Open positions", b.open.length, r.maxOpen, b.open.length + " / " + r.maxOpen)}
+  ${Object.keys(ASSETL).filter(a => per[a]).map(a => lim("  " + ASSETL[a], per[a], r.maxPerClass, per[a] + " / " + r.maxPerClass)).join("")}
+  ${lim("Day loss vs limit", Math.max(0, -b.dayPnl), r.dailyLossLimit * nav, money0(Math.min(0, b.dayPnl)) + " / " + money0(-r.dailyLossLimit * nav))}
+  ${lim("Drawdown vs kill switch", curDD, r.killSwitchDD, pct(curDD, 2) + " / " + pct(r.killSwitchDD, 0))}
+  ${lim("Open risk (sum of stops)", b.openRisk, r.riskPerTrade * r.maxOpen * nav, money0(b.openRisk))}
+  ${lim("Gross exposure", b.grossPct, 3, pct(b.grossPct, 0))}
+  <div class="pad small mu">Risk per trade ${pct(r.riskPerTrade, 2)} of NAV · max ${r.maxOpen} positions · max ${r.maxPerClass} per asset class · daily loss limit ${pct(r.dailyLossLimit, 1)} · kill switch at ${pct(r.killSwitchDD, 0)} drawdown${b.halted ? ' · <b class="dn">KILL SWITCH TRIGGERED</b>' : ""}</div></div>
+  <div class="card"><h3>Exposure by asset class</h3>${table("expo", [{ h: "Asset class", v: r => r[0], f: r => ASSETL[r[0]] || r[0] }, { h: "Gross", n: 1, v: r => r[1].g, f: r => money0(r[1].g) }, { h: "Net", n: 1, v: r => r[1].n, f: r => `<span class="${cls(r[1].n)}">${money0(r[1].n, 1)}</span>` }, { h: "% NAV", n: 1, v: r => r[1].g / nav, f: r => pct(r[1].g / nav, 1) }, { h: "Risk at stops", n: 1, v: r => r[1].risk, f: r => money0(r[1].risk) }], Object.entries(expo), { empty: "No exposure" })}
+  <div class="kv" style="margin-top:1px">${[["Peak-to-trough DD", pct(dd, 2)], ["Current DD", pct(curDD, 2)], ["Kill switch", b.halted ? "TRIGGERED" : "armed"], ["Largest position", b.open.length ? money0(Math.max(...b.open.map(o => o.notional))) : "—"]].map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("")}</div></div></div>`; }
+function secLab() { const strats = D.research.strategies.filter(s => s.engineId).map(s => s.engineId), approved = new Set(D.meta.approved);
+  const head = `<tr><th>Instrument</th><th>Class</th>${strats.map(s => `<th style="text-align:center">${esc(SNAME(s)).replace(/ \(.*/, "")}</th>`).join("")}<th>Selection</th></tr>`;
+  const rows = D.results.map(r => `<tr><td><b>${esc(r.sym)}</b></td><td class="mu small">${ASSETL[r.asset]}</td>${strats.map(s => { const row = r.rows.find(x => x.strat === s); if (!row) return `<td><span class="mu small">n/a</span></td>`;
+      const m = row.chosenAll; const pick = r.picks.includes(s); return `<td><span class="cell ${VCLS[row.verdict]}${pick ? " pick" : ""}" data-sym="${esc(r.sym)}" data-s="${s}">${VSH[row.verdict]}${m ? `<br><span class="mu">PF ${f2(m.profitFactor)} · ${(m.winRate * 100).toFixed(0)}%</span>` : ""}</span></td>`; }).join("")}
+    <td>${r.picks.map(p => `<label class="small" style="display:block"><input type="checkbox" class="apr" value="${esc(r.sym + "|" + p)}" ${approved.has(r.sym + "|" + p) ? "checked" : ""}> ${esc(SNAME(p))}${approved.has(r.sym + "|" + p) ? ' <span class="tag V">APPROVED</span>' : ' <span class="tag M">PROPOSED</span>'}</label>`).join("") || '<span class="mu small">no strategy passed — stay flat</span>'}</td></tr>`).join("");
+  return notice() + `<div class="card"><h3>Validation matrix<span class="r small mu">PASS = PF>1.2, ≥30 trades, out-of-sample PF>1.05, DD<35%, survives ±20% parameter changes · outline = selected</span></h3><div class="tw mx"><table>${head}${rows}</table></div>
+  <div class="filters"><button id="copyApr">Copy approval list</button><span class="small mu">Tick the selections you want trading, copy the list, and send it — it goes into <span class="mono">config.json → approved</span>.</span></div></div>
+  <div class="card" style="margin-top:12px"><h3>Refinements tested (fixed list, judged only on out-of-sample data)</h3><div class="pad small">${D.meta.refinements.map(r => `<div><span class="mono acc">${r.id}</span> — ${esc(r.label)}</div>`).join("")}<div class="mu" style="margin-top:6px">A refinement is adopted only if, on the last 30% of history it never saw, it raises win rate by >2 pts or cuts drawdown by >15% without lowering expectancy or profit factor by more than 5%.</div></div></div>`; }
+function after_lab() { document.querySelectorAll(".cell[data-sym]").forEach(c => c.onclick = () => detail(c.dataset.sym, c.dataset.s));
+  const b = $("#copyApr"); if (b) b.onclick = () => { const v = [...document.querySelectorAll(".apr:checked")].map(x => x.value); const txt = JSON.stringify(v, null, 1); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => b.textContent = "Copied " + v.length, () => prompt("Copy:", txt)); }; }
+function detail(sym, s) { const r = D.results.find(x => x.sym === sym), row = r.rows.find(x => x.strat === s), meta = D.research.strategies.find(x => x.engineId === s) || {};
+  const tr = D.research.traders.find(t => t.id === meta.trader) || {};
+  const rules = (title, arr) => arr && arr.length ? `<div class="small acc" style="padding:6px 12px 0">${title}</div><ul class="rules">${arr.map(x => `<li>${esc(x[0])}<span class="ev ${/DISCLOSED/.test(x[1]) ? "DISCLOSED" : /SECONDARY/.test(x[1]) ? "SECONDARY" : /INFERRED/.test(x[1]) ? "INFERRED" : "o"}">${esc(x[1])}</span></li>`).join("")}</ul>` : "";
+  let h = `<button class="x" onclick="document.getElementById('drawer').classList.remove('on')">Close ✕</button><h2 style="margin:0 0 4px">${esc(sym)} · ${esc(SNAME(s))}</h2><div class="mu small">${esc(tr.name || "")} · original instrument: ${esc(meta.original || "")} · fit for ${ASSETL[r.asset]}: ${esc(row.compat)}</div>
+    <div style="margin:10px 0"><span class="tag ${VCLS[row.verdict]}">${row.verdict}</span> ${row.reasons && row.reasons.length ? `<span class="small mu">${row.reasons.map(esc).join(" · ")}</span>` : ""}</div>`;
+  if (row.metrics) { const v = row.refinement.variants;
+    h += `<div class="card"><h3>Equity curve (chosen rules: ${esc(row.refinement.chosen)})</h3><div class="pad"><canvas id="cDet"></canvas></div></div>
+    <div class="card" style="margin-top:10px"><h3>Performance · in-sample vs out-of-sample</h3>${table("det1", [{ h: "Window", v: x => x[0] }, { h: "Trades", n: 1, v: x => x[1].trades }, { h: "Win rate", n: 1, v: x => x[1].winRate, f: x => pct(x[1].winRate, 1) }, { h: "Profit factor", n: 1, v: x => x[1].profitFactor, f: x => f2(x[1].profitFactor) }, { h: "Expectancy (R)", n: 1, v: x => x[1].expectancyR, f: x => f2(x[1].expectancyR) }, { h: "Max DD @1%", n: 1, v: x => x[1].maxDD, f: x => x[1].maxDD == null ? "—" : pct(x[1].maxDD, 1) }],
+      [["Full history (original rules)", Object.assign({}, row.metrics)], ["In-sample (first 70%)", row.is], ["Out-of-sample (last 30%)", row.oos], ["Chosen rules · full", row.chosenAll], ["Chosen rules · out-of-sample", row.chosenOOS]])}
+    <div class="kv">${[["CAGR", pct(row.metrics.cagr, 1)], ["Sharpe", f2(row.metrics.sharpe)], ["Sortino", f2(row.metrics.sortino)], ["Max DD", pct(row.metrics.maxDD, 1)], ["Recovery factor", f2(row.metrics.recovery)], ["Avg win (R)", f2(row.metrics.avgWinR)], ["Avg loss (R)", f2(row.metrics.avgLossR)], ["Risk of ruin", row.metrics.riskOfRuin == null ? "—" : pct(row.metrics.riskOfRuin, 2)],
+      ["MC median DD", row.mc ? pct(row.mc.dd50, 1) : "—"], ["MC 95% DD", row.mc ? pct(row.mc.dd95, 1) : "—"], ["MC P(loss)", row.mc ? pct(row.mc.pLoss, 1) : "—"], ["Years tested", row.metrics.years.toFixed(1)]].map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("")}</div></div>
+    <div class="grid g11" style="margin-top:10px"><div class="card"><h3>Refinements (out-of-sample)</h3>${table("det2", [{ h: "Variant", v: x => x.id, f: x => `<span class="${x.id === row.refinement.chosen ? "acc" : ""}">${esc(x.label)}${x.id === row.refinement.chosen ? " ★" : ""}</span>` }, { h: "Trades", n: 1, v: x => x.oos.trades }, { h: "Win", n: 1, v: x => x.oos.winRate, f: x => pct(x.oos.winRate, 0) }, { h: "PF", n: 1, v: x => x.oos.profitFactor, f: x => f2(x.oos.profitFactor) }, { h: "DD", n: 1, v: x => x.oos.maxDD, f: x => pct(x.oos.maxDD, 1) }], v)}</div>
+    <div class="card"><h3>Parameter sensitivity (±20%)</h3>${table("det3", [{ h: "Param", v: x => x.key }, { h: "×", n: 1, v: x => x.factor }, { h: "Value", n: 1, v: x => x.value, f: x => +x.value.toFixed(3) }, { h: "Trades", n: 1, v: x => x.trades }, { h: "PF", n: 1, v: x => x.pf, f: x => f2(x.pf) }], row.sens)}
+    <h3>By market regime at entry</h3>${table("det4", [{ h: "Regime", v: x => x[0] }, { h: "Trades", n: 1, v: x => x[1].trades }, { h: "Win", n: 1, v: x => x[1].winRate, f: x => pct(x[1].winRate, 0) }, { h: "PF", n: 1, v: x => x[1].profitFactor, f: x => f2(x[1].profitFactor) }], Object.entries(row.regimeStats || {}))}</div></div>
+    ${row.pending && row.pending.length ? `<div class="card" style="margin-top:10px"><h3>Working orders for next session</h3><div class="pad mono small">${row.pending.map(o => `${o.side > 0 ? "BUY" : "SELL"} ${o.type.toUpperCase()} ${o.price != null ? "@ " + px(o.price) : o.offset ? "open " + (o.side > 0 ? "+" : "−") + px(o.offset) : "at open"}`).join("<br>")}</div></div>` : ""}`; }
+  h += `<div class="card" style="margin-top:10px"><h3>Rulebook · ${esc(meta.name || "")}<span class="r small"><span class="ev DISCLOSED">DISCLOSED</span><span class="ev SECONDARY">SECONDARY</span><span class="ev INFERRED">INFERRED</span></span></h3>${rules("Entry", meta.entry)}${rules("Stop", meta.stop)}${rules("Exit / target", meta.target)}${rules("Sizing", meta.sizing)}${rules("Avoid", meta.avoid)}
+    ${meta.missing && meta.missing.length ? `<div class="pad small mu">Missing / not public: ${meta.missing.map(esc).join("; ")}</div>` : ""}<div class="pad small">${(tr.sources || []).map(x => `<div><a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a></div>`).join("")}</div></div>`;
+  if (row.trades) h += `<div class="card" style="margin-top:10px"><h3>Backtest trades (chosen rules)</h3>${table("det5", [{ h: "Entry", v: x => x.t0, f: x => dt(x.t0) }, { h: "Exit", v: x => x.t1, f: x => dt(x.t1) }, { h: "Side", v: x => x.side, f: x => x.side > 0 ? '<span class="up">LONG</span>' : '<span class="dn">SHORT</span>' }, { h: "Entry Px", n: 1, v: x => x.entry, f: x => px(x.entry) }, { h: "Exit Px", n: 1, v: x => x.exit, f: x => px(x.exit) }, { h: "Exit", v: x => x.why }, { h: "Regime", v: x => x.regime || "" }, { h: "R", n: 1, v: x => x.R, f: x => `<span class="${cls(x.R)}">${f2(x.R)}</span>` }], row.trades.slice().reverse(), { limit: 300 })}</div>`;
+  $("#drawerIn").innerHTML = h; $("#drawer").classList.add("on"); if (row.curve) lineChart("cDet", row.curve, 220, { dd: true }); wireTables(); }
+function secInstruments() { return notice() + `<div class="card"><h3>Instrument monitor</h3>${table("inst", [{ h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` }, { h: "Class", v: r => r.asset, f: r => `<span class="mu">${ASSETL[r.asset]}</span>` },
+  { h: "Last", n: 1, v: r => r.last, f: r => px(r.last) }, { h: "Chg", n: 1, v: r => r.chg, f: r => `<span class="${cls(r.chg)}">${pct(r.chg, 2, 1)}</span>` }, { h: "120d", v: r => 0, f: r => spark(r.spark) },
+  { h: "Regime", v: r => r.regimeNow ? r.regimeNow.trend : "", f: r => r.regimeNow ? `${esc(r.regimeNow.trend)} · <span class="mu">${esc(r.regimeNow.vol)}</span>` : "—" },
+  { h: "History", v: r => r.n, f: r => `<span class="mu small">${dt(r.from)} → ${dt(r.to)} (${r.n})</span>` }, { h: "Source", v: r => r.source, f: r => `<span class="mu small">${esc(r.source)}${r.stale ? ' <b class="warn">STALE</b>' : ""}</span>` },
+  { h: "Passed", n: 1, v: r => r.rows.filter(x => x.verdict === "VALIDATED").length }, { h: "Selected", v: r => r.picks.join(","), f: r => r.picks.map(p => esc(SNAME(p))).join(", ") || '<span class="mu">flat</span>' }], D.results)}</div>`; }
+function secRegimes() { return notice() + `<div class="card"><h3>Regime board<span class="r small mu">ADX(14), 50-day slope vs 200-day SMA, ATR% percentile (1y)</span></h3>${table("reg", [{ h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` },
+  { h: "Trend regime", v: r => r.regimeNow ? r.regimeNow.trend : "", f: r => { const t = r.regimeNow && r.regimeNow.trend; return `<span class="${t === "trend_up" ? "up" : t === "trend_down" ? "dn" : "mu"}">${esc(t || "—")}</span>`; } },
+  { h: "Vol regime", v: r => r.regimeNow ? r.regimeNow.vol : "", f: r => `<span class="${r.regimeNow && r.regimeNow.vol === "high_vol" ? "warn" : "mu"}">${esc(r.regimeNow ? r.regimeNow.vol : "—")}</span>` },
+  { h: "ADX", n: 1, v: r => r.regimeNow ? r.regimeNow.adx : 0, f: r => r.regimeNow ? r.regimeNow.adx.toFixed(1) : "—" }, { h: "ATR %", n: 1, v: r => r.regimeNow ? r.regimeNow.atrPct : 0, f: r => r.regimeNow ? pct(r.regimeNow.atrPct, 2) : "—" },
+  { h: "Vol pctile", n: 1, v: r => r.regimeNow ? r.regimeNow.volPct : 0, f: r => r.regimeNow ? (r.regimeNow.volPct * 100).toFixed(0) : "—" },
+  { h: "Selected strategies · enabled now?", v: r => 0, f: r => r.picks.map(p => { const m = D.research.strategies.find(s => s.engineId === p); const on = r.regimeNow && m && m.regime.some(t => r.regimeNow.tags.includes(t));
+      return `${esc(SNAME(p))} <span class="tag ${on ? "V" : "I"}">${on ? "ON" : "OFF"}</span>`; }).join(" ") || '<span class="mu">—</span>' }], D.results)}</div>`; }
+function secResearch() { const R = D.research;
+  return `<div class="notice" style="border-color:var(--ln2);background:var(--p1);color:var(--mu)">${esc(R.note)}</div><div class="card"><h3>Trader directory<span class="r mono">${R.traders.length} traders</span></h3>${table("trd", [{ h: "Trader", v: t => t.name, f: t => `<b>${esc(t.name)}</b>` }, { h: "Country", v: t => t.country }, { h: "Style", v: t => t.style }, { h: "Instruments", v: t => t.instruments }, { h: "Timeframe", v: t => t.timeframe },
+    { h: "Method", v: t => t.method, f: t => `<span class="small">${esc(t.method)}</span>` }, { h: "Sources", v: t => t.sourceQuality }, { h: "Status", v: t => t.status, f: t => `<span class="${/Rulebook/.test(t.status) ? "up" : /Excluded|Library/.test(t.status) ? "warn" : "mu"}">${esc(t.status)}</span>` }], R.traders)}</div>
+  <div class="card" style="margin-top:12px"><h3>Comparative analysis</h3>${table("cmp", [{ h: "Comparison", v: c => c.pair, f: c => `<b>${esc(c.pair)}</b>` }, { h: "Similar", v: c => c.similar, f: c => `<span class="small" style="white-space:normal">${esc(c.similar)}</span>` }, { h: "Different", v: c => c.diff, f: c => `<span class="small" style="white-space:normal">${esc(c.diff)}</span>` }, { h: "More reproducible", v: c => c.reproducible }], R.comparisons)}</div>
+  <div class="card" style="margin-top:12px"><h3>Instrument compatibility</h3>${table("cpt", [{ h: "Strategy", v: s => s.name, f: s => `<b>${esc(s.name)}</b>` }, ...["us_equity", "india_equity", "futures", "fx", "crypto", "options"].map(a => ({ h: ASSETL[a].replace(" (ETF proxy)", ""), v: s => (s.compat || {})[a] || "", f: s => { const v = (s.compat || {})[a] || "—"; return `<span class="small ${/original/.test(v) ? "up" : /^no|weak/.test(v) ? "dn" : "mu"}">${esc(v)}</span>`; } }))], R.strategies)}</div>
+  <div class="card" style="margin-top:12px"><h3>Evidence library</h3><div class="pad small">${R.traders.filter(t => t.sources.length).map(t => `<div style="margin-bottom:8px"><b>${esc(t.name)}</b>${t.sources.map(x => `<div>· <a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a></div>`).join("")}</div>`).join("")}</div></div>`; }
+function secExecution() { const rd = D.readiness; const wk = []; for (const r of D.results) for (const p of r.picks) { const row = r.rows.find(x => x.strat === p); if (row && row.pending) row.pending.forEach(o => wk.push({ sym: r.sym, strat: p, o, appr: D.meta.approved.includes(r.sym + "|" + p) })); }
+  return `<div class="grid g11"><div class="card"><h3>Go-live checklist<span class="r"><span class="tag ${rd.ready ? "V" : "F"}">${rd.ready ? "READY" : "LOCKED"}</span></span></h3>${table("rd", [{ h: "Check", v: c => c[0] }, { h: "Status", v: c => c[1], f: c => `<span class="tag ${c[1] ? "V" : "F"}">${c[1] ? "PASS" : "OPEN"}</span>` }, { h: "Value", v: c => c[2], f: c => `<span class="mono">${esc(c[2])}</span>` }], rd.checks)}
+  <div class="pad small mu">Real-money routing stays off until every check passes and the owner signs off. The broker adapter is not connected in this build.</div></div>
+  <div class="card"><h3>Working orders · next session</h3>${table("wk", [{ h: "Symbol", v: w => w.sym, f: w => `<b>${esc(w.sym)}</b>` }, { h: "Strategy", v: w => w.strat, f: w => esc(SNAME(w.strat)) }, { h: "Side", v: w => w.o.side, f: w => `<span class="${w.o.side > 0 ? "up" : "dn"}">${w.o.side > 0 ? "BUY" : "SELL"}</span>` }, { h: "Type", v: w => w.o.type, f: w => w.o.type === "stop" ? "STOP" : w.o.type === "open" ? "MOO" : w.o.type.toUpperCase() },
+    { h: "Trigger", n: 1, v: w => w.o.price || 0, f: w => w.o.price != null ? px(w.o.price) : w.o.offset ? "open ± " + px(w.o.offset) : "open" }, { h: "Book", v: w => w.appr, f: w => `<span class="tag ${w.appr ? "V" : "M"}">${w.appr ? "ACTIVE" : "PROPOSED"}</span>` }], wk, { empty: "No working orders" })}</div></div>`; }
+
+const SEC = { portfolio: secPortfolio, positions: secPositions, blotter: secBlotter, trades: secTrades, risk: secRisk, lab: secLab, instruments: secInstruments, regimes: secRegimes, research: secResearch, execution: secExecution };
+function render() { if (!SEC[TAB]) TAB = "portfolio"; header(); kpis(); nav(); $("#main").innerHTML = SEC[TAB]();
+  if (TAB === "portfolio") after_portfolio(); if (TAB === "lab") after_lab(); if (TAB === "blotter") wireFilters(applyF(book().fills), "blotter"); if (TAB === "trades") wireFilters(applyF(book().closed), "trades");
+  document.querySelectorAll("tr[data-k]").forEach(tr => tr.onclick = () => {}); wireTables(); }
+async function boot() {
+  if (!D && location.protocol.startsWith("http")) D = await (await fetch("data.json", { cache: "no-store" })).json();
+  if (!D) { document.body.innerHTML = '<p style="padding:20px">No data embedded.</p>'; return; }
+  if (!D.meta.approved.length) BOOK = "oos"; render(); window.onresize = () => { clearTimeout(window._rz); window._rz = setTimeout(render, 150); };
+  $("#drawer").onclick = e => { if (e.target.id === "drawer") e.target.classList.remove("on"); };
+  if (location.protocol.startsWith("http")) { let left = 300; setInterval(async () => { left--; $("#ref").textContent = "refresh " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+      if (left <= 0) { left = 300; try { const n = await (await fetch("data.json", { cache: "no-store" })).json(); if (n.meta.built !== D.meta.built) { D = n; render(); } } catch (e) {} } }, 1000); }
+}
+boot();
+</script></body></html>

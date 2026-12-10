@@ -1,0 +1,39 @@
+name: GTI automation
+on:
+  schedule:
+    - cron: "35 0,11,22 * * *"   # after crypto daily close (00:00 UTC), India close (~10:00 UTC), US close (~21:00 UTC)
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: { group: gti, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Tests
+        run: node test/run_tests.js
+      - name: Data → backtests → selection → book → dashboard
+        env:
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+        run: node scripts/runner.js
+      - name: Save cache, state and dashboard
+        run: |
+          git config user.name "gti-bot"; git config user.email "gti-bot@users.noreply.github.com"
+          git add data docs state.json
+          git diff --cached --quiet || git commit -m "GTI run $(date -u +%F' '%H:%M) UTC"
+          git push
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: docs }
+  deploy:
+    needs: run
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
