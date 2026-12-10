@@ -47,7 +47,15 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
         pending: run.pending ? run.pending.map(o => ({ side: o.side, type: o.type, price: o.price != null ? o.price : null, offset: o.offset || null })) : null,
         curve: run.curve.filter((_, k) => k % 5 === 0).map(c => [c.t, Math.round(c.eq)]) });
     }
-    const picks = G.selectForInstrument(rows.filter(r => r.metrics).map(r => ({ strat: r.strat, verdict: r.verdict, oos: r.chosenOOS, all: r.chosenAll }))).map(p => p.strat);
+    // Class plan: the same fixed rules for every instrument in the asset class (overrides per-instrument selection)
+    const plan = (cfg.classPlan || {})[asset];
+    if (plan) for (const [id, vn] of plan) { const VF = { base: {}, trend200: { trend200: true }, calm: { skipHighVol: true }, trend200_calm: { trend200: true, skipHighVol: true } }[vn] || {};
+      const run = G.backtest(bars, id, { asset, regimes: regs, bench, filters: VF }); const split = bars[Math.floor(bars.length * 0.7)].t; let row = rows.find(x => x.strat === id);
+      if (!row) { row = { strat: id, name: G.STRATS[id].name, compat: "class plan", verdict: "CLASS", reasons: [], metrics: run.metrics, is: G.subMetrics(run.trades.filter(t => t.t0 < split)), oos: G.subMetrics(run.trades.filter(t => t.t0 >= split)), refinement: { chosen: vn, variants: [] }, sens: [], regimeStats: {} }; rows.push(row); }
+      Object.assign(row, { classPlan: true, refinement: Object.assign({}, row.refinement, { chosen: vn }), chosenAll: G.subMetrics(run.trades), chosenOOS: G.subMetrics(run.trades.filter(t => t.t0 >= split)), trades: run.trades.map(trim),
+        open: run.open ? { t0: run.open.t0, side: run.open.side, entry: run.open.entry, stop: run.open.stop, stop0: run.open.stop0, target: run.open.target, mark: run.open.mark, prevMark: run.open.prevMark, R: run.open.R } : null,
+        pending: run.pending ? run.pending.map(o => ({ side: o.side, type: o.type, price: o.price != null ? o.price : null, offset: o.offset || null })) : null, curve: run.curve.filter((_, k) => k % 5 === 0).map(c => [c.t, Math.round(c.eq)]) }); }
+    const picks = plan ? plan.map(x => x[0]) : G.selectForInstrument(rows.filter(r => r.metrics).map(r => ({ strat: r.strat, verdict: r.verdict, oos: r.chosenOOS, all: r.chosenAll }))).map(p => p.strat);
     const last = bars[bars.length - 1];
     results.push({ sym, asset, source: d.source, stale: !!d.stale, n: bars.length, from: bars[0].t, to: last.t, last: last.c, chg: last.c / bars[bars.length - 2].c - 1, regimeNow: regs[regs.length - 1], rows, picks,
       spark: bars.slice(-120).map(b => +b.c.toPrecision(6)), ohlc: bars.slice(-400).map(b => [Math.round(b.t / 1000), +b.o.toPrecision(6), +b.h.toPrecision(6), +b.l.toPrecision(6), +b.c.toPrecision(6), Math.round(b.v)]) });
@@ -57,7 +65,7 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
   const costOf = a => G.ASSET[a].costBps; const asOf = Math.max(...Object.values(series).map(d => d.bars[d.bars.length - 1].t));
   const mkCands = (keys) => { const c = []; for (const r of results) for (const row of r.rows) if (row.trades && keys.has(r.sym + "|" + row.strat)) c.push({ symbol: r.sym, asset: r.asset, strat: row.strat, trades: row.trades, open: row.open, enabled: true, costBps: costOf(r.asset), lastT: r.to }); return c; };
   const proposed = new Set(results.flatMap(r => r.picks.map(p => r.sym + "|" + p)));
-  const approved = new Set(cfg.approved || []);
+  const approved = new Set(cfg.approved || []); for (const r of results) if ((cfg.classPlan || {})[r.asset]) r.picks.forEach(p => approved.add(r.sym + "|" + p));
   if (approved.size && !state.accountStart) { state.accountStart = asOf; log("account track record starts", new Date(asOf).toISOString()); }
   if (!approved.size) delete state.accountStart;
   // prices used to flatten at each kill-switch time: first daily close at/after the halt (or the latest close)
@@ -68,7 +76,7 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
   const oosBook = G.accountSim(mkCands(proposed), Object.assign({}, riskCfg, { start: oosStart, halts: [] }));
   const readiness = G.liveReadiness(live, cfg.broker);
   const strip = a => Object.assign({}, a, { fills: a.fills.slice(0, 1500), log: a.log.slice(0, 600), closed: a.closed.slice(0, 1500) });
-  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, halts: cfg.halts || [], repo: process.env.GITHUB_REPOSITORY || "Abhinavsatyapu/gti-trader-intel", approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
+  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, classPlan: cfg.classPlan || null, halts: cfg.halts || [], repo: process.env.GITHUB_REPOSITORY || "Abhinavsatyapu/gti-trader-intel", approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
     research: R, results, account: strip(live), oosBook: strip(oosBook), readiness };
   fs.mkdirSync(path.join(ROOT, "docs"), { recursive: true });
   const json = JSON.stringify(out); const enc = await seal(json);

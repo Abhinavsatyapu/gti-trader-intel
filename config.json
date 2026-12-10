@@ -20,52 +20,11 @@
     }
   },
   "approved": [
-    "SPY|turtle2",
-    "SPY|turtle1",
-    "QQQ|turtle2",
-    "QQQ|turtle1",
-    "IWM|rsi2",
-    "AAPL|turtle1",
-    "AAPL|turtle2",
-    "MSFT|turtle2",
-    "MSFT|turtle1",
-    "NVDA|momburst",
-    "NVDA|turtle2",
-    "AMD|turtle2",
-    "AMD|turtle1",
-    "META|turtle2",
-    "META|turtle1",
-    "AMZN|momburst",
-    "TSLA|turtle1",
-    "TSLA|turtle2",
-    "NIFTYBEES.NS|holygrail",
-    "TCS.NS|rsi2",
-    "INFY.NS|turtle2",
-    "ICICIBANK.NS|momburst",
-    "ICICIBANK.NS|turtle1",
-    "BTC|turtle1",
-    "BTC|turtle2",
-    "ETH|turtle2",
-    "ETH|turtle1",
-    "SOL|turtle1",
-    "SOL|momburst",
-    "XRP|turtle1",
-    "XRP|momburst",
-    "BNB|turtle2",
-    "BNB|momburst",
     "GBPUSD|rsi2",
     "USDJPY|turtle2",
     "USDJPY|turtle1",
     "USDINR|turtle2",
-    "USDINR|turtle1",
-    "GLD|turtle2",
-    "GLD|turtle1",
-    "SLV|turtle2",
-    "USO|turtle2",
-    "UNG|rsi2",
-    "UNG|turtle2",
-    "TLT|rsi2",
-    "TLT|turtle1"
+    "USDINR|turtle1"
   ],
   "universe": {
     "us_equity": [
@@ -120,5 +79,39 @@
     "name": null,
     "ownerApproved": false
   },
-  "halts": []
+  "halts": [],
+  "classPlan": {
+    "us_equity": [
+      [
+        "turtle2",
+        "base"
+      ],
+      [
+        "turtle1",
+        "calm"
+      ]
+    ],
+    "india_equity": [
+      [
+        "minervini_tt",
+        "calm"
+      ]
+    ],
+    "crypto": [
+      [
+        "turtle1",
+        "calm"
+      ],
+      [
+        "turtle2",
+        "trend200"
+      ]
+    ],
+    "futures": [
+      [
+        "turtle2",
+        "calm"
+      ]
+    ]
+  }
 }
