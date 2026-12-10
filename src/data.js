@@ -42,12 +42,30 @@ async function cryptoDaily(sym, full) {
   const seen = new Set(); out = out.filter(b => !seen.has(b.t) && seen.add(b.t)).sort((a, b) => a.t - b.t); const now = Date.now();
   return { bars: out.filter(b => b.t + 864e5 <= now), source: "coinbase" };
 }
+async function yahooDaily(sym) {
+  const hosts = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]; let last;
+  for (const h of hosts) { try {
+      const r = await fetch(`${h}/v8/finance/chart/${encodeURIComponent(sym)}?range=max&interval=1d&events=div%2Csplit&includeAdjustedClose=true`, { headers: { "User-Agent": "Mozilla/5.0 (gti-research)" } });
+      if (!r.ok) throw new Error("yahoo " + r.status); const j = await r.json(); const res = j.chart && j.chart.result && j.chart.result[0]; if (!res) throw new Error("yahoo: no result");
+      const q = res.indicators.quote[0], adj = (res.indicators.adjclose && res.indicators.adjclose[0].adjclose) || q.close; const out = [];
+      for (let i = 0; i < res.timestamp.length; i++) { const c = q.close[i], a = adj[i]; if ([q.open[i], q.high[i], q.low[i], c, a].some(v => v == null || !(v > 0))) continue; const f = a / c;
+        out.push({ t: Math.floor(res.timestamp[i] / 86400) * 864e5, o: q.open[i] * f, h: q.high[i] * f, l: q.low[i] * f, c: a, v: q.volume[i] || 0 }); }
+      const now = Date.now(), dedup = new Map(out.map(b => [b.t, b])); // drop today's still-forming bar
+      return { bars: [...dedup.values()].sort((a, b) => a.t - b.t).filter(b => b.t + 864e5 <= now), source: "yahoo:adjusted" };
+    } catch (e) { last = e; } }
+  throw last;
+}
 // Cached loader: full history once, then incremental (compact) merges.
 async function load(sym, asset, dir) {
   const f = path.join(dir, sym.replace(/[^A-Za-z0-9._-]/g, "_") + ".json"); let cache = null;
   try { cache = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) {}
   const full = !cache || !cache.bars || cache.bars.length < 300;
+  // Yahoo for stocks / ETFs / India (full adjusted history, no key); Alpha Vantage for FX; Binance/Coinbase for crypto.
+  // Alpha Vantage equities remain as a fallback (free keys: 25 calls/day, compact only).
+  if (asset !== "crypto" && asset !== "fx") { try { const y = await yahooDaily(sym); const out = { sym, asset, source: y.source, updated: Date.now(), bars: y.bars };
+      if (out.bars.length >= 300) { fs.writeFileSync(f, JSON.stringify(out)); return out; } } catch (e) { if (!process.env.ALPHAVANTAGE_API_KEY) { if (cache) return Object.assign(cache, { stale: true, error: String(e.message || e) }); throw e; } } }
   const fn = asset === "crypto" ? cryptoDaily : asset === "fx" ? fxDaily : equityDaily;
+  if (cache && !full && asset === "fx" && Date.now() - (cache.updated || 0) < 6 * 3600e3) return cache;
   try { const got = await fn(sym, full); let bars = got.bars;
     if (!full) { const m = new Map(cache.bars.map(b => [b.t, b])); for (const b of bars) m.set(b.t, b); bars = [...m.values()].sort((a, b) => a.t - b.t);
       if (got.source.includes("adjusted") && !got.source.includes("unadjusted")) { // a split/dividend inside the compact window shifts history: refetch full

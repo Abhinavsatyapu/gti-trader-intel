@@ -46,20 +46,44 @@ canvas{display:block;width:100%}
 ul.rules{margin:0;padding:6px 12px 10px 28px}ul.rules li{margin:4px 0}
 a{color:var(--cy)}.small{font-size:11px}.sec{display:none}.sec.on{display:block}
 .spark{width:110px;height:26px}
+
+#login{position:fixed;inset:0;background:radial-gradient(1200px 600px at 50% -10%,#16202e,#07090d);display:flex;align-items:center;justify-content:center;z-index:100}
+#login form{width:min(360px,92vw);background:var(--p1);border:1px solid var(--ln2);border-radius:8px;padding:26px 24px}
+#login .logo{font-size:15px;margin-bottom:4px}#login .sub{color:var(--mu);font-size:12px;margin-bottom:20px}
+#login label{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mu);margin:12px 0 5px}
+#login input{width:100%;padding:10px 11px;font-size:15px}#login button{width:100%;margin-top:18px;padding:10px;background:var(--acc);color:#0b0e13;border-color:var(--acc);font-weight:700;font-size:14px}
+#login .err{color:var(--dn);font-size:12px;min-height:16px;margin-top:10px}#logout{margin-left:8px}
 </style></head><body>
 <header>
   <div class="logo">GTI<span>Multi-Strategy Book</span></div>
   <span class="pill" id="acct">—</span><span class="pill env" id="env">SIM</span>
   <label class="small mu">Book <select id="book"></select></label>
-  <div class="hdr-r"><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span></div>
+  <div class="hdr-r"><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span><button id="logout">Sign out</button></div>
 </header>
 <div class="kpis" id="kpis"></div>
 <nav id="nav"></nav>
 <main id="main"></main>
 <div class="drawer" id="drawer"><div class="in" id="drawerIn"></div></div>
+<div id="login"><form autocomplete="on"><div class="logo">GTI<span>Multi-Strategy Book</span></div><div class="sub">Authorised users only</div>
+<label for="lu">Username</label><input id="lu" name="username" autocomplete="username" autocapitalize="off" spellcheck="false">
+<label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password">
+<button type="submit" id="lb">Sign in</button><div class="err" id="le"></div></form></div>
 <script>
+const AUTH = { "v": 1, "kdf": "PBKDF2-SHA256", "iter": 250000, "salt": "KRf3oMFSaOUatKr/LDuRUQ==", "iv": "XPjUg8MlqAyjtRfr", "sealedKey": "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", "publicKey": "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA5SKy6knK/yC+Pfkcp1fDqQoYAcZzt6dy1DK0GWgdOfihgb4vEizyxV2TE5bg0W3QMziEEAv1m6/kSSjC77bFndKqEEXw/0M6hzRh5B5rNXRR98UqyB0TgQZbQXR/4o/Vfff/9n1aO2K4txGHC49NriQm6iyKuU++GZAAJgL/e+ylsQDFs1OxDf82sE34UkVR2jT42L1RkteYH9WcwuHxyLJIcNR/bufeByYd9FyTkiyTWHGPfqXu222kOfzfpSaaVFamac3Xa7d3NkTmlTT+uyZ70AIUPozjSP38OHWzfp4lROX+8RcyYp2O2eP/69tY2Wx3Xn0c6bmNwaotm7L2ymFMqes5z3OE2KXTptAdpPMEKppHDmHSeNS7XwZOpofgYw3W7sZDeW+uyQHaEigE+Y5Y2J+qmQD7RHFvZMnajvKg15HwRNxMZ84XWj4ufg5kBGe3t6qXB8MwtME+LcFGYBhTHYgyEztmR02bBzqVGi5Rd+k8D0O0MQGDCDK1i3B/AgMBAAE="};
 const EMBED = /*__DATA__*/null;
-let D = EMBED, BOOK = "account", SORT = {};
+let PRIV = null;
+const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function unsealKey(user, pass) { const S = crypto.subtle;
+  const base = await S.importKey("raw", new TextEncoder().encode(user + ":" + pass), "PBKDF2", false, ["deriveKey"]);
+  const k = await S.deriveKey({ name: "PBKDF2", salt: ub64(AUTH.salt), iterations: AUTH.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const pk = await S.decrypt({ name: "AES-GCM", iv: ub64(AUTH.iv) }, k, ub64(AUTH.sealedKey)); // throws on wrong login
+  return S.importKey("pkcs8", pk, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["unwrapKey"]); }
+async function openBox(box) { const S = crypto.subtle; if (typeof box === "string") box = JSON.parse(box);
+  const k = await S.unwrapKey("raw", ub64(box.key), PRIV, { name: "RSA-OAEP" }, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let buf = await S.decrypt({ name: "AES-GCM", iv: ub64(box.iv) }, k, ub64(box.ct));
+  if (box.gz) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return JSON.parse(new TextDecoder().decode(buf)); }
+let D = null, BOOK = "account", SORT = {};
 const $ = s => document.querySelector(s), esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const n0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }), n2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = (v, sign) => v == null || isNaN(v) ? "—" : (sign && v > 0 ? "+" : v < 0 ? "−" : "") + "$" + n2.format(Math.abs(v));
@@ -246,13 +270,23 @@ const SEC = { portfolio: secPortfolio, positions: secPositions, blotter: secBlot
 function render() { if (!SEC[TAB]) TAB = "portfolio"; header(); kpis(); nav(); $("#main").innerHTML = SEC[TAB]();
   if (TAB === "portfolio") after_portfolio(); if (TAB === "lab") after_lab(); if (TAB === "blotter") wireFilters(applyF(book().fills), "blotter"); if (TAB === "trades") wireFilters(applyF(book().closed), "trades");
   document.querySelectorAll("tr[data-k]").forEach(tr => tr.onclick = () => {}); wireTables(); }
-async function boot() {
-  if (!D && location.protocol.startsWith("http")) D = await (await fetch("data.json", { cache: "no-store" })).json();
-  if (!D) { document.body.innerHTML = '<p style="padding:20px">No data embedded.</p>'; return; }
+async function loadData() { if (location.protocol.startsWith("http")) { try { return await openBox(await (await fetch("data.enc.json", { cache: "no-store" })).json()); } catch (e) {} } return openBox(EMBED); }
+async function start() {
+  D = await loadData(); document.getElementById("login").remove();
   if (!D.meta.approved.length) BOOK = "oos"; render(); window.onresize = () => { clearTimeout(window._rz); window._rz = setTimeout(render, 150); };
   $("#drawer").onclick = e => { if (e.target.id === "drawer") e.target.classList.remove("on"); };
+  $("#logout").onclick = () => { try { sessionStorage.removeItem("gti_s"); } catch (e) {} location.reload(); };
   if (location.protocol.startsWith("http")) { let left = 300; setInterval(async () => { left--; $("#ref").textContent = "refresh " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-      if (left <= 0) { left = 300; try { const n = await (await fetch("data.json", { cache: "no-store" })).json(); if (n.meta.built !== D.meta.built) { D = n; render(); } } catch (e) {} } }, 1000); }
+      if (left <= 0) { left = 300; try { const n = await loadData(); if (n.meta.built !== D.meta.built) { D = n; render(); } } catch (e) {} } }, 1000); }
+}
+async function boot() {
+  const f = document.querySelector("#login form"), err = $("#le"), btn = $("#lb");
+  const tryLogin = async (u, p, remember) => { btn.disabled = true; btn.textContent = "Verifying…"; err.textContent = "";
+    try { PRIV = await unsealKey(u, p); if (remember) try { sessionStorage.setItem("gti_s", JSON.stringify([u, p])); } catch (e) {} await start(); return true; }
+    catch (e) { PRIV = null; err.textContent = "Invalid username or password"; btn.disabled = false; btn.textContent = "Sign in"; return false; } };
+  f.onsubmit = e => { e.preventDefault(); tryLogin($("#lu").value.trim(), $("#lp").value, true); };
+  try { const s = JSON.parse(sessionStorage.getItem("gti_s") || "null"); if (s) { await tryLogin(s[0], s[1], false); return; } } catch (e) {}
+  $("#lu").focus();
 }
 boot();
 </script></body></html>

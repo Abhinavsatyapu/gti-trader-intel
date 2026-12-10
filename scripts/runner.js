@@ -6,6 +6,14 @@ const ROOT = path.join(__dirname, ".."); const G = require(path.join(ROOT, "src/
 const DEMO = process.argv.includes("--demo");
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf8"));
 const stateF = path.join(ROOT, "state.json"); let state = {}; try { state = JSON.parse(fs.readFileSync(stateF, "utf8")); } catch (e) {}
+// Hybrid encryption: fresh AES-256-GCM key per build, wrapped with the RSA public key in auth.json.
+// Only someone who knows the login can unseal the RSA private key in the browser. No secret is needed in CI.
+async function seal(text) { const { webcrypto: C } = require("crypto"), S = C.subtle; const auth = JSON.parse(fs.readFileSync(path.join(ROOT, "auth.json"), "utf8"));
+  const pub = await S.importKey("spki", Buffer.from(auth.publicKey, "base64"), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["wrapKey"]);
+  const k = await S.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]); const iv = C.getRandomValues(new Uint8Array(12));
+  const ct = await S.encrypt({ name: "AES-GCM", iv }, k, Buffer.from(require("zlib").gzipSync(Buffer.from(text))));
+  const wk = await S.wrapKey("raw", k, pub, { name: "RSA-OAEP" });
+  return JSON.stringify({ v: 1, gz: 1, iv: Buffer.from(iv).toString("base64"), key: Buffer.from(wk).toString("base64"), ct: Buffer.from(ct).toString("base64") }); }
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 async function getBars(sym, asset) {
@@ -61,9 +69,12 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
   const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
     research: R, results, account: strip(live), oosBook: strip(oosBook), readiness };
   fs.mkdirSync(path.join(ROOT, "docs"), { recursive: true });
-  const json = JSON.stringify(out); fs.writeFileSync(path.join(ROOT, "docs/data.json"), json);
+  const json = JSON.stringify(out); const enc = await seal(json);
+  fs.writeFileSync(path.join(ROOT, "docs/data.enc.json"), enc);
+  for (const f of ["docs/data.json"]) { try { fs.unlinkSync(path.join(ROOT, f)); } catch (e) {} }
+  if (process.argv.includes("--plain")) fs.writeFileSync(path.join(ROOT, "docs/data.json"), json); // local debugging only
   const tpl = fs.readFileSync(path.join(ROOT, "src/dashboard.html"), "utf8");
-  fs.writeFileSync(path.join(ROOT, "docs/index.html"), tpl.replace("/*__DATA__*/null", json.replace(/<\/script/gi, "<\\/script")));
+  fs.writeFileSync(path.join(ROOT, "docs/index.html"), tpl.replace("/*__DATA__*/null", enc));
+  log("built docs/index.html (encrypted)", (enc.length / 1e6).toFixed(2) + " MB", "proposed", proposed.size, "approved", approved.size, "errors", errors.length);
   fs.writeFileSync(stateF, JSON.stringify(state, null, 2));
-  log("built docs/index.html", (json.length / 1e6).toFixed(2) + " MB", "proposed", proposed.size, "approved", approved.size, "errors", errors.length);
 })().catch(e => { console.error(e); process.exit(1); });

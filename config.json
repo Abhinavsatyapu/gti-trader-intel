@@ -1,14 +1,68 @@
 {
-  "account": { "id": "GTI-01", "baseCurrency": "USD", "startEquity": 100000 },
-  "risk": { "riskPerTrade": 0.005, "maxOpen": 8, "maxPerClass": 3, "dailyLossLimit": 0.02, "killSwitchDD": 0.10 },
+  "account": {
+    "id": "GTI-01",
+    "baseCurrency": "USD",
+    "startEquity": 100000
+  },
+  "risk": {
+    "riskPerTrade": 0.005,
+    "maxOpen": 8,
+    "maxPerClass": 3,
+    "dailyLossLimit": 0.02,
+    "killSwitchDD": 0.1
+  },
   "approved": [],
   "universe": {
-    "us_equity":    ["SPY","QQQ","IWM","AAPL","MSFT","NVDA","AMD","META","AMZN","TSLA"],
-    "india_equity": ["NIFTYBEES.BSE","BANKBEES.BSE","RELIANCE.BSE","TCS.BSE","HDFCBANK.BSE","INFY.BSE","ICICIBANK.BSE"],
-    "crypto":       ["BTC","ETH","SOL","XRP","BNB"],
-    "fx":           ["EURUSD","GBPUSD","USDJPY","AUDUSD","USDINR"],
-    "futures":      ["GLD","SLV","USO","UNG","TLT"]
+    "us_equity": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "AAPL",
+      "MSFT",
+      "NVDA",
+      "AMD",
+      "META",
+      "AMZN",
+      "TSLA"
+    ],
+    "india_equity": [
+      "NIFTYBEES.NS",
+      "BANKBEES.NS",
+      "RELIANCE.NS",
+      "TCS.NS",
+      "HDFCBANK.NS",
+      "INFY.NS",
+      "ICICIBANK.NS"
+    ],
+    "crypto": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "XRP",
+      "BNB"
+    ],
+    "fx": [
+      "EURUSD",
+      "GBPUSD",
+      "USDJPY",
+      "AUDUSD",
+      "USDINR"
+    ],
+    "futures": [
+      "GLD",
+      "SLV",
+      "USO",
+      "UNG",
+      "TLT"
+    ]
   },
-  "benchmarks": { "us_equity": "SPY", "india_equity": "NIFTYBEES.BSE" },
-  "broker": { "connected": false, "name": null, "ownerApproved": false }
+  "benchmarks": {
+    "us_equity": "SPY",
+    "india_equity": "NIFTYBEES.NS"
+  },
+  "broker": {
+    "connected": false,
+    "name": null,
+    "ownerApproved": false
+  }
 }
