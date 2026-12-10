@@ -9,7 +9,15 @@
     "maxOpen": 46,
     "maxPerClass": 46,
     "dailyLossLimit": null,
-    "killSwitchDD": null
+    "killSwitchDD": null,
+    "notionalCap": {
+      "us_equity": 0.25,
+      "india_equity": 0.25,
+      "crypto": 0.2,
+      "fx": 0.35,
+      "futures": 0.5,
+      "options": 0.1
+    }
   },
   "approved": [
     "SPY|turtle2",
