@@ -53,14 +53,19 @@ a{color:var(--cy)}.small{font-size:11px}.sec{display:none}.sec.on{display:block}
 #login label{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mu);margin:12px 0 5px}
 #login input{width:100%;padding:10px 11px;font-size:15px}#login button{width:100%;margin-top:18px;padding:10px;background:var(--acc);color:#0b0e13;border-color:var(--acc);font-weight:700;font-size:14px}
 #login .err{color:var(--dn);font-size:12px;min-height:16px;margin-top:10px}#logout{margin-left:8px}
+.lv{display:inline-flex;align-items:center;gap:6px;font:600 10.5px var(--mono);padding:3px 8px;border-radius:3px;border:1px solid #1f5f38;color:var(--up);background:#0d2418}
+.lv.off{border-color:var(--ln2);color:var(--mu);background:transparent}.lv i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pl 1.4s infinite}
+@keyframes pl{50%{opacity:.25}}.flash-up{animation:fu .9s}.flash-dn{animation:fd .9s}@keyframes fu{from{background:rgba(34,197,94,.35)}}@keyframes fd{from{background:rgba(239,68,68,.35)}}
+.tape div{display:grid;grid-template-columns:92px 1fr;gap:10px}
+.strip{display:flex;gap:22px;overflow:hidden;white-space:nowrap;padding:6px 16px;border-bottom:1px solid var(--ln);background:#05070a;font:11.5px var(--mono)}.strip span b{color:var(--tx);font-weight:600;margin-right:6px}.src{font:10px var(--mono);color:var(--mu)}
 </style></head><body>
 <header>
   <div class="logo">GTI<span>Multi-Strategy Book</span></div>
   <span class="pill" id="acct">—</span><span class="pill env" id="env">SIM</span>
   <label class="small mu">Book <select id="book"></select></label>
-  <div class="hdr-r"><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span><button id="logout">Sign out</button></div>
+  <div class="hdr-r"><span class="lv off" id="lvb"><i></i>CONNECTING</span><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span><button id="logout">Sign out</button></div>
 </header>
-<div class="kpis" id="kpis"></div>
+<div class="strip" id="strip"></div><div class="kpis" id="kpis"></div>
 <nav id="nav"></nav>
 <main id="main"></main>
 <div class="drawer" id="drawer"><div class="in" id="drawerIn"></div></div>
@@ -96,10 +101,10 @@ const dt = t => t ? new Date(t).toISOString().slice(0, 10) : "—", dtt = t => t
 const VCLS = { VALIDATED: "V", MARGINAL: "M", FAILED: "F", INSUFFICIENT: "I", NEEDS_INTRADAY: "X" }, VSH = { VALIDATED: "PASS", MARGINAL: "MARG", FAILED: "FAIL", INSUFFICIENT: "N<30", NEEDS_INTRADAY: "INTRA" };
 const ASSETL = { us_equity: "US Equities", india_equity: "India Equities", crypto: "Crypto", fx: "FX", futures: "Futures (ETF proxy)", options: "Options" };
 const SNAME = id => (D.research.strategies.find(s => s.engineId === id) || {}).name || id;
-const book = () => BOOK === "account" ? D.account : D.oosBook;
+const book = () => liveBook(BOOK === "account" ? D.account : D.oosBook);
 
-const TABS = [["portfolio", "Portfolio"], ["positions", "Positions"], ["blotter", "Blotter"], ["trades", "Trade Log"], ["risk", "Risk"], ["lab", "Strategy Lab"], ["instruments", "Instruments"], ["regimes", "Regimes"], ["research", "Research"], ["execution", "Execution"]];
-let TAB = (location.hash || "#portfolio").slice(1);
+const TABS = [["live", "Live"], ["portfolio", "Portfolio"], ["positions", "Positions"], ["blotter", "Blotter"], ["trades", "Trade Log"], ["risk", "Risk"], ["lab", "Strategy Lab"], ["instruments", "Instruments"], ["regimes", "Regimes"], ["research", "Research"], ["execution", "Execution"]];
+let TAB = (location.hash || "#live").slice(1);
 
 function header() {
   const m = D.meta; $("#acct").textContent = m.account.id + " · " + m.account.baseCurrency;
@@ -243,7 +248,7 @@ function detail(sym, s) { const r = D.results.find(x => x.sym === sym), row = r.
   if (row.trades) h += `<div class="card" style="margin-top:10px"><h3>Backtest trades (chosen rules)</h3>${table("det5", [{ h: "Entry", v: x => x.t0, f: x => dt(x.t0) }, { h: "Exit", v: x => x.t1, f: x => dt(x.t1) }, { h: "Side", v: x => x.side, f: x => x.side > 0 ? '<span class="up">LONG</span>' : '<span class="dn">SHORT</span>' }, { h: "Entry Px", n: 1, v: x => x.entry, f: x => px(x.entry) }, { h: "Exit Px", n: 1, v: x => x.exit, f: x => px(x.exit) }, { h: "Exit", v: x => x.why }, { h: "Regime", v: x => x.regime || "" }, { h: "R", n: 1, v: x => x.R, f: x => `<span class="${cls(x.R)}">${f2(x.R)}</span>` }], row.trades.slice().reverse(), { limit: 300 })}</div>`;
   $("#drawerIn").innerHTML = h; $("#drawer").classList.add("on"); if (row.curve) lineChart("cDet", row.curve, 220, { dd: true }); wireTables(); }
 function secInstruments() { return notice() + `<div class="card"><h3>Instrument monitor</h3>${table("inst", [{ h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` }, { h: "Class", v: r => r.asset, f: r => `<span class="mu">${ASSETL[r.asset]}</span>` },
-  { h: "Last", n: 1, v: r => r.last, f: r => px(r.last) }, { h: "Chg", n: 1, v: r => r.chg, f: r => `<span class="${cls(r.chg)}">${pct(r.chg, 2, 1)}</span>` }, { h: "120d", v: r => 0, f: r => spark(r.spark) },
+  { h: "Last", n: 1, v: r => (LIVE[r.sym] || {}).px || r.last, f: r => px((LIVE[r.sym] || {}).px || r.last) + (LIVE[r.sym] ? ' <span class="src">live</span>' : "") }, { h: "Chg", n: 1, v: r => r.chg, f: r => { const c = LIVE[r.sym] ? LIVE[r.sym].px / r.last - 1 : r.chg; return `<span class="${cls(c)}">${pct(c, 2, 1)}</span>`; } }, { h: "120d", v: r => 0, f: r => spark(r.spark) },
   { h: "Regime", v: r => r.regimeNow ? r.regimeNow.trend : "", f: r => r.regimeNow ? `${esc(r.regimeNow.trend)} · <span class="mu">${esc(r.regimeNow.vol)}</span>` : "—" },
   { h: "History", v: r => r.n, f: r => `<span class="mu small">${dt(r.from)} → ${dt(r.to)} (${r.n})</span>` }, { h: "Source", v: r => r.source, f: r => `<span class="mu small">${esc(r.source)}${r.stale ? ' <b class="warn">STALE</b>' : ""}</span>` },
   { h: "Passed", n: 1, v: r => r.rows.filter(x => x.verdict === "VALIDATED").length }, { h: "Selected", v: r => r.picks.join(","), f: r => r.picks.map(p => esc(SNAME(p))).join(", ") || '<span class="mu">flat</span>' }], D.results)}</div>`; }
@@ -266,18 +271,78 @@ function secExecution() { const rd = D.readiness; const wk = []; for (const r of
   <div class="card"><h3>Working orders · next session</h3>${table("wk", [{ h: "Symbol", v: w => w.sym, f: w => `<b>${esc(w.sym)}</b>` }, { h: "Strategy", v: w => w.strat, f: w => esc(SNAME(w.strat)) }, { h: "Side", v: w => w.o.side, f: w => `<span class="${w.o.side > 0 ? "up" : "dn"}">${w.o.side > 0 ? "BUY" : "SELL"}</span>` }, { h: "Type", v: w => w.o.type, f: w => w.o.type === "stop" ? "STOP" : w.o.type === "open" ? "MOO" : w.o.type.toUpperCase() },
     { h: "Trigger", n: 1, v: w => w.o.price || 0, f: w => w.o.price != null ? px(w.o.price) : w.o.offset ? "open ± " + px(w.o.offset) : "open" }, { h: "Book", v: w => w.appr, f: w => `<span class="tag ${w.appr ? "V" : "M"}">${w.appr ? "ACTIVE" : "PROPOSED"}</span>` }], wk, { empty: "No working orders" })}</div></div>`; }
 
-const SEC = { portfolio: secPortfolio, positions: secPositions, blotter: secBlotter, trades: secTrades, risk: secRisk, lab: secLab, instruments: secInstruments, regimes: secRegimes, research: secResearch, execution: secExecution };
-function render() { if (!SEC[TAB]) TAB = "portfolio"; header(); kpis(); nav(); $("#main").innerHTML = SEC[TAB]();
-  if (TAB === "portfolio") after_portfolio(); if (TAB === "lab") after_lab(); if (TAB === "blotter") wireFilters(applyF(book().fills), "blotter"); if (TAB === "trades") wireFilters(applyF(book().closed), "trades");
+
+// ================= LIVE LAYER =================
+// Browser polls public market feeds, marks every open position to market and watches stops / entry triggers.
+const LIVE = {}, TAPE = [], LSRC = { crypto: null, fx: null, us: null }; let LIVE_ON = false, lastPaint = 0;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+const resBy = sym => D.results.find(r => r.sym === sym);
+function setPx(sym, px, src) { if (!(px > 0)) return; const r0 = resBy(sym); if (r0 && Math.abs(px / r0.last - 1) > 0.25) return; // reject bad ticks (>25% from last close) const o = LIVE[sym]; LIVE[sym] = { px, t: Date.now(), src, prev: o ? o.px : null }; }
+async function pollCrypto() { const syms = D.results.filter(r => r.asset === "crypto").map(r => r.sym); if (!syms.length) return;
+  const q = encodeURIComponent(JSON.stringify(syms.map(s => s + "USDT")));
+  for (const h of ["https://data-api.binance.vision", "https://api.binance.com"]) { try { const j = await (await fetch(`${h}/api/v3/ticker/price?symbols=${q}`)).json();
+      if (Array.isArray(j)) { j.forEach(x => setPx(x.symbol.replace(/USDT$/, ""), +x.price, "Binance")); LSRC.crypto = Date.now(); return; } } catch (e) {} }
+  for (const s of syms) { try { const j = await (await fetch(`https://api.exchange.coinbase.com/products/${s}-USD/ticker`)).json(); setPx(s, +j.price, "Coinbase"); LSRC.crypto = Date.now(); } catch (e) {} } }
+async function pollFx() { const syms = D.results.filter(r => r.asset === "fx").map(r => r.sym); if (!syms.length) return;
+  try { const j = await (await fetch("https://api.coinbase.com/v2/exchange-rates?currency=USD")).json(); const R = j.data.rates;
+    for (const s of syms) { const a = s.slice(0, 3), b = s.slice(3); const usdA = a === "USD" ? 1 : +R[a], usdB = b === "USD" ? 1 : +R[b]; if (usdA && usdB) setPx(s, usdB / usdA, "Coinbase FX"); } LSRC.fx = Date.now(); } catch (e) {} }
+let usQ = [], usI = 0;
+async function pollUS() { const key = lsGet("gti_finnhub"); if (!key) return; if (!usQ.length) usQ = D.results.filter(r => r.asset === "us_equity" || r.asset === "futures").map(r => r.sym);
+  const sym = usQ[usI++ % usQ.length]; try { const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
+    if (r.status === 401 || r.status === 403) { LSRC.us = "bad key"; return; } const j = await r.json(); if (j.c > 0) { setPx(sym, j.c, "Finnhub"); LSRC.us = Date.now(); } } catch (e) {} }
+function liveBook(b) { // returns a shallow copy of the book with open positions marked to live prices
+  const open = b.open.map(o => { const L = LIVE[o.sym]; if (!L) return o; const r = resBy(o.sym); const prevClose = r ? r.last : o.mark;
+    const unreal = (L.px - o.entry) * o.side * o.qty, opensToday = new Date(o.t0).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+    const dayChg = (L.px - (opensToday ? o.entry : prevClose)) * o.side * o.qty, R = o.risk$ ? unreal / o.risk$ : o.R;
+    return Object.assign({}, o, { mark: L.px, unreal, dayChg, notional: o.qty * L.px, R, live: L }); });
+  const unreal = open.reduce((x, o) => x + o.unreal, 0), gross = open.reduce((x, o) => x + o.notional, 0), net = open.reduce((x, o) => x + o.side * o.notional, 0), nav = b.cashEquity + unreal;
+  return Object.assign({}, b, { open, unrealized: unreal, nav, gross, net, grossPct: gross / nav, netPct: net / nav, dayPnl: open.reduce((x, o) => x + o.dayChg, 0) + b.realizedToday,
+    curve: b.curve.slice(0, -1).concat([{ t: Date.now(), eq: nav }]) }); }
+const FIRED = new Set();
+function watch() { // stops on open positions + entry triggers on working orders, against live prices
+  for (const bk of [["account", D.account], ["oos", D.oosBook]]) for (const o of bk[1].open) { const L = LIVE[o.sym]; if (!L || o.stop == null) continue;
+    const hit = o.side > 0 ? L.px <= o.stop : L.px >= o.stop, id = bk[0] + o.id + "stop"; if (hit && !FIRED.has(id)) { FIRED.add(id); tape("bad", `STOP HIT ${o.sym} ${o.side > 0 ? "LONG" : "SHORT"} @ ${px(L.px)} (stop ${px(o.stop)}) · ${SNAME(o.strat)} · ${bk[0] === "account" ? "strategy book" : "backtest book"}`); } }
+  for (const r of D.results) for (const p of r.picks) { const row = r.rows.find(x => x.strat === p), L = LIVE[r.sym]; if (!row || !row.pending || !L) continue;
+    for (const o of row.pending) { if (o.type !== "stop" || o.price == null) continue; const hit = o.side > 0 ? L.px >= o.price : L.px <= o.price, id = r.sym + p + o.side + o.price;
+      if (hit && !FIRED.has(id)) { FIRED.add(id); tape("good", `ENTRY TRIGGERED ${o.side > 0 ? "BUY" : "SELL"} ${r.sym} @ ${px(L.px)} (trigger ${px(o.price)}) · ${SNAME(p)}${D.meta.approved.includes(r.sym + "|" + p) ? "" : " · proposed"}`); } } } }
+function tape(lvl, msg) { TAPE.unshift({ t: Date.now(), lvl, msg }); if (TAPE.length > 300) TAPE.pop(); }
+let lastSnap = {};
+function tickLog() { for (const [s, L] of Object.entries(LIVE)) { const was = lastSnap[s]; if (was && was !== L.px) { const held = book().open.some(o => o.sym === s); if (held) tape(L.px > was ? "up" : "dn", `${s} ${px(was)} → ${px(L.px)} · ${L.src}`); } lastSnap[s] = L.px; } }
+function strip() { const el = $("#strip"); if (!el) return; el.innerHTML = D.results.map(r => { const L = LIVE[r.sym], v = L ? L.px : r.last, c = v / r.last - 1;
+  return `<span><b>${esc(r.sym.replace(".NS", ""))}</b>${px(v)} <span class="${cls(c)}">${pct(c, 2, 1)}</span></span>`; }).join(""); }
+function liveBadge() { strip(); const n = Object.values(LIVE).filter(L => Date.now() - L.t < 120e3).length, b = $("#lvb"); if (!b) return; LIVE_ON = n > 0;
+  b.className = "lv" + (LIVE_ON ? "" : " off"); b.innerHTML = `<i></i>${LIVE_ON ? "LIVE · " + n + " feeds" : "FEEDS OFFLINE"}`; }
+async function liveLoop() { await Promise.all([pollCrypto(), pollFx()]); tickLog(); watch(); liveBadge(); paintLive(); }
+function paintLive() { if ($("#drawer").classList.contains("on") || document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName)) { kpis(); return; }
+  if (["live", "portfolio", "positions", "risk", "instruments", "execution"].includes(TAB)) render(); else kpis(); }
+function startLive() { liveLoop(); setInterval(liveLoop, 5000); setInterval(async () => { await pollUS(); }, 2100); }
+function secLive() { const b = book(), key = lsGet("gti_finnhub");
+  const feeds = [["Crypto · Binance", LSRC.crypto], ["FX · Coinbase rates", LSRC.fx], ["US stocks & ETFs · Finnhub", LSRC.us], ["India · NSE", "EOD"]];
+  const watchRows = D.results.map(r => { const L = LIVE[r.sym], last = L ? L.px : r.last; const chg = last / r.last - 1; const held = b.open.filter(o => o.sym === r.sym);
+    return { r, L, last, chg, held }; });
+  return notice() + `<div class="grid g2"><div class="card"><h3>Live positions<span class="r mono">${b.open.length} open · unrealized <span class="${cls(b.unrealized)}">${money(b.unrealized, 1)}</span></span></h3>${posTable(b.open)}</div>
+  <div class="card"><h3>Feeds</h3>${feeds.map(f => `<div class="lim" style="grid-template-columns:1fr 120px"><span>${f[0]}</span><span class="mono small ${typeof f[1] === "number" && Date.now() - f[1] < 60e3 ? "up" : f[1] === "EOD" ? "mu" : "warn"}" style="text-align:right">${typeof f[1] === "number" ? Math.round((Date.now() - f[1]) / 1000) + "s ago" : f[1] === "EOD" ? "end of day" : f[1] || (f[0].includes("Finnhub") && !key ? "needs key" : "waiting")}</span></div>`).join("")}
+    <div class="pad small"><div class="mu" style="margin-bottom:6px">Finnhub key for live US quotes (saved only in this browser):</div><div style="display:flex;gap:6px"><input id="fk" type="password" placeholder="${key ? "key saved ••••" : "paste Finnhub API key"}" style="flex:1"><button id="fks">${key ? "Replace" : "Save"}</button>${key ? '<button id="fkx">Remove</button>' : ""}</div>
+    <div class="mu" style="margin-top:6px">US quotes refresh each symbol about every 40s (free plan: 60 calls/min). Outside US market hours prices hold at the last trade.</div></div></div></div>
+  <div class="grid g11" style="margin-top:12px"><div class="card"><h3>Live tape<span class="r small mu">stops, entry triggers and price moves on held symbols</span></h3><div class="log tw tape" style="max-height:420px">${TAPE.map(l => `<div class="${l.lvl === "up" ? "good" : l.lvl === "dn" ? "bad" : l.lvl}"><span>${new Date(l.t).toLocaleTimeString()}</span><span>${esc(l.msg)}</span></div>`).join("") || '<div class="mu">Waiting for ticks…</div>'}</div></div>
+  <div class="card"><h3>Market watch</h3>${table("mw", [{ h: "Symbol", v: x => x.r.sym, f: x => `<b>${esc(x.r.sym)}</b>${x.held.length ? ' <span class="tag V">HELD</span>' : ""}` }, { h: "Last", n: 1, v: x => x.last, f: x => `<span class="${x.L && x.L.prev ? (x.L.px > x.L.prev ? "up flash-up" : x.L.px < x.L.prev ? "dn flash-dn" : "") : ""}">${px(x.last)}</span>` },
+    { h: "vs close", n: 1, v: x => x.chg, f: x => `<span class="${cls(x.chg)}">${pct(x.chg, 2, 1)}</span>` }, { h: "Source", v: x => x.L ? x.L.src : "close", f: x => `<span class="src">${x.L ? esc(x.L.src) + " · " + Math.round((Date.now() - x.L.t) / 1000) + "s" : "last close"}</span>` }], watchRows)}</div></div>
+  <div class="card" style="margin-top:12px"><h3>Recent fills</h3>${table("rf", [{ h: "Time", v: r => r.t, f: r => dtt(r.t) }, { h: "Side", v: r => r.side, f: r => `<span class="${/BUY/.test(r.side) ? "up" : "dn"}">${r.side}</span>` }, { h: "Symbol", v: r => r.sym, f: r => `<b>${esc(r.sym)}</b>` }, { h: "Qty", n: 1, v: r => r.qty, f: r => n2.format(r.qty) }, { h: "Price", n: 1, v: r => r.px, f: r => px(r.px) }, { h: "Realized", n: 1, v: r => r.realized || 0, f: r => r.realized == null ? '<span class="mu">—</span>' : `<span class="${cls(r.realized)}">${money(r.realized, 1)}</span>` }, { h: "Strategy", v: r => r.strat, f: r => esc(SNAME(r.strat)) }], b.fills.slice(0, 25))}</div>`; }
+function after_live() { const sv = $("#fks"); if (sv) sv.onclick = () => { const v = $("#fk").value.trim(); if (v.length >= 16) { lsSet("gti_finnhub", v); LSRC.us = null; tape("info", "Finnhub key saved in this browser"); render(); } };
+  const rm = $("#fkx"); if (rm) rm.onclick = () => { lsSet("gti_finnhub", null); LSRC.us = null; render(); }; }
+
+const SEC = { live: secLive, portfolio: secPortfolio, positions: secPositions, blotter: secBlotter, trades: secTrades, risk: secRisk, lab: secLab, instruments: secInstruments, regimes: secRegimes, research: secResearch, execution: secExecution };
+function render() { if (!SEC[TAB]) TAB = "live"; header(); kpis(); nav(); $("#main").innerHTML = SEC[TAB]();
+  if (TAB === "portfolio") after_portfolio(); if (TAB === "live") after_live(); if (TAB === "lab") after_lab(); if (TAB === "blotter") wireFilters(applyF(book().fills), "blotter"); if (TAB === "trades") wireFilters(applyF(book().closed), "trades");
   document.querySelectorAll("tr[data-k]").forEach(tr => tr.onclick = () => {}); wireTables(); }
 async function loadData() { if (location.protocol.startsWith("http")) { try { return await openBox(await (await fetch("data.enc.json", { cache: "no-store" })).json()); } catch (e) {} } return openBox(EMBED); }
 async function start() {
   D = await loadData(); document.getElementById("login").remove();
-  if (!D.meta.approved.length) BOOK = "oos"; render(); window.onresize = () => { clearTimeout(window._rz); window._rz = setTimeout(render, 150); };
+  if (!D.meta.approved.length) BOOK = "oos"; render(); startLive(); window.onresize = () => { clearTimeout(window._rz); window._rz = setTimeout(render, 150); };
   $("#drawer").onclick = e => { if (e.target.id === "drawer") e.target.classList.remove("on"); };
   $("#logout").onclick = () => { try { sessionStorage.removeItem("gti_s"); } catch (e) {} location.reload(); };
-  if (location.protocol.startsWith("http")) { let left = 300; setInterval(async () => { left--; $("#ref").textContent = "refresh " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-      if (left <= 0) { left = 300; try { const n = await loadData(); if (n.meta.built !== D.meta.built) { D = n; render(); } } catch (e) {} } }, 1000); }
+  if (location.protocol.startsWith("http")) { let left = 120; setInterval(async () => { left--; $("#ref").textContent = "refresh " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+      if (left <= 0) { left = 120; try { const n = await loadData(); if (n.meta.built !== D.meta.built) { D = n; render(); } } catch (e) {} } }, 1000); }
 }
 async function boot() {
   const f = document.querySelector("#login form"), err = $("#le"), btn = $("#lb");
