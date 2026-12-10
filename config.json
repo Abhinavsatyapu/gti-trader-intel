@@ -6,8 +6,8 @@
   },
   "risk": {
     "riskPerTrade": 0.005,
-    "maxOpen": 8,
-    "maxPerClass": 3,
+    "maxOpen": 46,
+    "maxPerClass": 46,
     "dailyLossLimit": 0.02,
     "killSwitchDD": 0.1
   },
