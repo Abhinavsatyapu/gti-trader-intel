@@ -261,35 +261,33 @@
     const ev = []; for (const cd of candidates) { if (!cd.enabled) continue;
       for (const t of cd.trades) if (t.t0 >= start) ev.push({ cd, t, closed: true });
       if (cd.open && cd.open.t0 >= start) ev.push({ cd, t: cd.open, closed: false }); }
-    ev.sort((x, y) => x.t.t0 - y.t.t0);
-    let eq = c.startEquity, peak = eq, halted = false; const closed = [], fills = [], log = [], open = [], dayPnl = {}, active = []; let seq = 0;
+    // chronological event queue: entries at t0, exits at t1 (exits first on the same timestamp)
+    const Q = []; ev.forEach((e, k) => { Q.push({ t: e.t.t0, kind: 1, e, k }); if (e.closed) Q.push({ t: e.t.t1, kind: 0, e, k }); });
+    Q.sort((x, y) => x.t - y.t || x.kind - y.kind);
+    let eq = c.startEquity, peak = eq, halted = false; const closed = [], fills = [], log = [], open = [], dayPnl = {}, active = new Map(); let seq = 0; const taken = {};
     const dKey = t => Math.floor(t / 864e5);
-    for (const e of ev) {
-      const now = e.t.t0; for (let k = active.length - 1; k >= 0; k--) if (active[k].exitT != null && active[k].exitT <= now) active.splice(k, 1);
-      const cls = e.cd.asset, sym = e.cd.symbol; let reject = null;
-      if (halted) reject = "kill switch active"; else if (active.length >= c.maxOpen) reject = "max open positions";
-      else if (active.filter(x => x.cls === cls).length >= c.maxPerClass) reject = "asset-class limit";
-      else if (active.some(x => x.symbol === sym)) reject = "position already open";
-      else if ((dayPnl[dKey(now)] || 0) <= -c.dailyLossLimit * eq) reject = "daily loss limit";
-      if (reject) { log.push({ t: now, lvl: "warn", msg: `REJECT ${e.t.side > 0 ? "BUY" : "SELL"} ${sym} · ${e.cd.strat} · ${reject}` }); continue; }
+    for (const q of Q) { const e = q.e, cls = e.cd.asset, sym = e.cd.symbol;
+      if (q.kind === 0) { const tk = taken[q.k]; if (!tk) continue; active.delete(q.k);
+        const pnl = (e.t.exit - e.t.entry) * e.t.side * tk.qty; eq += pnl; dayPnl[dKey(q.t)] = (dayPnl[dKey(q.t)] || 0) + pnl; peak = Math.max(peak, eq);
+        fills.push({ id: tk.id, t: q.t, sym, asset: cls, side: e.t.side > 0 ? "SELL" : "BUY TO COVER", qty: tk.qty, px: e.t.exit, notional: tk.qty * e.t.exit, fee: tk.qty * e.t.exit * tk.costR, realized: pnl, strat: e.cd.strat, tag: e.t.why || "exit" });
+        closed.push({ id: tk.id, sym, asset: cls, strat: e.cd.strat, side: e.t.side, qty: tk.qty, t0: e.t.t0, t1: e.t.t1, entry: e.t.entry, exit: e.t.exit, stop: e.t.stop0, R: e.t.R, pnl, fees: tk.qty * (e.t.entry + e.t.exit) * tk.costR, why: e.t.why, hold: (e.t.t1 - e.t.t0) / 864e5 });
+        log.push({ t: q.t, lvl: pnl >= 0 ? "good" : "bad", msg: `CLOSE ${sym} @ ${e.t.exit.toFixed(4)} · ${e.t.why || "exit"} · ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${e.t.R >= 0 ? "+" : ""}${e.t.R.toFixed(2)}R)` });
+        if (!halted && (peak - eq) / peak >= c.killSwitchDD) { halted = true; log.push({ t: q.t, lvl: "bad", msg: `KILL SWITCH — drawdown ≥ ${(c.killSwitchDD * 100).toFixed(0)}%, new entries halted` }); }
+        continue; }
+      const act = [...active.values()]; let reject = null;
+      if (halted) reject = "kill switch active"; else if (act.length >= c.maxOpen) reject = "max open positions";
+      else if (act.filter(x => x.cls === cls).length >= c.maxPerClass) reject = "asset-class limit";
+      else if (act.some(x => x.symbol === sym)) reject = "position already open";
+      else if ((dayPnl[dKey(q.t)] || 0) <= -c.dailyLossLimit * eq) reject = "daily loss limit";
+      if (reject) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${e.t.side > 0 ? "BUY" : "SELL"} ${sym} · ${e.cd.strat} · ${reject}` }); continue; }
       const risk$ = eq * c.riskPerTrade, perUnit = Math.abs(e.t.entry - e.t.stop0) || e.t.entry * 0.05;
       let qty = risk$ / perUnit; const cap = (c.notionalCap[cls] || 0.25) * eq / e.t.entry; if (qty > cap) qty = cap;
       const dec = e.t.entry > 1000 ? 4 : e.t.entry > 10 ? 2 : 0; qty = cls === "crypto" || cls === "fx" ? +qty.toFixed(dec + 2) : Math.max(1, Math.floor(qty));
-      const costR = (e.cd.costBps || 0) / 1e4; const id = "T" + String(++seq).padStart(5, "0");
-      const fill = (t, side, px, q, realized, tag) => fills.push({ id, t, sym, asset: cls, side, qty: q, px, notional: q * px, fee: q * px * costR, realized, strat: e.cd.strat, tag });
-      fill(e.t.t0, e.t.side > 0 ? "BUY" : "SELL SHORT", e.t.entry, qty, null, "open");
-      log.push({ t: e.t.t0, lvl: "info", msg: `${e.t.side > 0 ? "BUY" : "SELL SHORT"} ${qty} ${sym} @ ${e.t.entry.toFixed(4)} · ${e.cd.strat} · stop ${e.t.stop0 != null ? e.t.stop0.toFixed(4) : "—"}` });
-      if (e.closed) {
-        const pnl = (e.t.exit - e.t.entry) * e.t.side * qty; eq += pnl; const xd = dKey(e.t.t1); dayPnl[xd] = (dayPnl[xd] || 0) + pnl; peak = Math.max(peak, eq);
-        fill(e.t.t1, e.t.side > 0 ? "SELL" : "BUY TO COVER", e.t.exit, qty, pnl, e.t.why || "exit");
-        closed.push({ id, sym, asset: cls, strat: e.cd.strat, side: e.t.side, qty, t0: e.t.t0, t1: e.t.t1, entry: e.t.entry, exit: e.t.exit, stop: e.t.stop0, R: e.t.R, pnl, fees: qty * (e.t.entry + e.t.exit) * costR, why: e.t.why, hold: (e.t.t1 - e.t.t0) / 864e5 });
-        active.push({ exitT: e.t.t1, cls, symbol: sym });
-        log.push({ t: e.t.t1, lvl: pnl >= 0 ? "good" : "bad", msg: `CLOSE ${sym} @ ${e.t.exit.toFixed(4)} · ${e.t.why || "exit"} · ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${e.t.R >= 0 ? "+" : ""}${e.t.R.toFixed(2)}R)` });
-        if ((peak - eq) / peak >= c.killSwitchDD && !halted) { halted = true; log.push({ t: e.t.t1, lvl: "bad", msg: `KILL SWITCH — drawdown ≥ ${(c.killSwitchDD * 100).toFixed(0)}%, new entries halted` }); }
-      } else {
-        const unreal = (e.t.mark - e.t.entry) * e.t.side * qty; const ref = dKey(e.t.t0) >= dKey(e.cd.lastT || asOf) ? e.t.entry : (e.t.prevMark != null ? e.t.prevMark : e.t.entry);
-        open.push({ id, sym, asset: cls, strat: e.cd.strat, side: e.t.side, qty, t0: e.t.t0, entry: e.t.entry, mark: e.t.mark, stop: e.t.stop, target: e.t.target, R: e.t.R, unreal, dayChg: (e.t.mark - ref) * e.t.side * qty, notional: qty * e.t.mark, risk$ });
-        active.push({ exitT: null, cls, symbol: sym }); }
+      const costR = (e.cd.costBps || 0) / 1e4, id = "T" + String(++seq).padStart(5, "0"); taken[q.k] = { id, qty, costR }; active.set(q.k, { cls, symbol: sym });
+      fills.push({ id, t: q.t, sym, asset: cls, side: e.t.side > 0 ? "BUY" : "SELL SHORT", qty, px: e.t.entry, notional: qty * e.t.entry, fee: qty * e.t.entry * costR, realized: null, strat: e.cd.strat, tag: "open" });
+      log.push({ t: q.t, lvl: "info", msg: `${e.t.side > 0 ? "BUY" : "SELL SHORT"} ${qty} ${sym} @ ${e.t.entry.toFixed(4)} · ${e.cd.strat} · stop ${e.t.stop0 != null ? e.t.stop0.toFixed(4) : "—"}` });
+      if (!e.closed) { const unreal = (e.t.mark - e.t.entry) * e.t.side * qty; const ref = dKey(e.t.t0) >= dKey(e.cd.lastT || asOf) ? e.t.entry : (e.t.prevMark != null ? e.t.prevMark : e.t.entry);
+        open.push({ id, sym, asset: cls, strat: e.cd.strat, side: e.t.side, qty, t0: e.t.t0, entry: e.t.entry, mark: e.t.mark, stop: e.t.stop, target: e.t.target, R: e.t.R, unreal, dayChg: (e.t.mark - ref) * e.t.side * qty, notional: qty * e.t.mark, risk$ }); }
     }
     const unreal = open.reduce((x, o) => x + o.unreal, 0), nav = eq + unreal;
     const lastDay = dKey(asOf); const realizedToday = closed.filter(x => dKey(x.t1) === lastDay).reduce((x, y) => x + y.pnl, 0);
