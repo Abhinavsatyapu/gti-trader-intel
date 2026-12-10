@@ -23,7 +23,7 @@ async function getBars(sym, asset) {
 }
 const stratMeta = id => R.strategies.find(s => s.engineId === id);
 const compatOf = (id, asset) => { const m = stratMeta(id); const v = m && m.compat && m.compat[asset]; return v && !/^no/.test(v) ? v : null; };
-const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.exit, stop0: t.stop0, R: t.R, why: t.why, regime: t.regime });
+const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, entry0: t.entry0, units: t.units, exit: t.exit, stop0: t.stop0, R: t.R, why: t.why, regime: t.regime });
 
 (async () => {
   const results = [], errors = [], series = {};
@@ -43,7 +43,7 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
       const verdict = rf.chosen === "base" ? v.verdict : (chosen.all.trades >= 30 && chosen.all.profitFactor > 1.2 && chosen.oos.trades >= 10 && chosen.oos.profitFactor > 1.05 && chosen.all.maxDD < 0.35 && v.verdict !== "FAILED" ? "VALIDATED" : v.verdict);
       rows.push({ strat: id, name: G.STRATS[id].name, compat, verdict, reasons: v.reasons, metrics: v.base.metrics, is: v.is, oos: v.oos, mc: v.mc, sens: v.sens, regimeStats: v.regimeStats,
         refinement: { chosen: rf.chosen, variants: rf.variants }, chosenAll: chosen.all, chosenOOS: chosen.oos,
-        trades: run.trades.map(trim), open: run.open ? { t0: run.open.t0, side: run.open.side, entry: run.open.entry, stop: run.open.stop, stop0: run.open.stop0, target: run.open.target, mark: run.open.mark, prevMark: run.open.prevMark, R: run.open.R } : null,
+        trades: run.trades.map(trim), open: run.open ? { t0: run.open.t0, side: run.open.side, entry: run.open.entry, entry0: run.open.entry0, units: run.open.units, stop: run.open.stop, stop0: run.open.stop0, target: run.open.target, mark: run.open.mark, prevMark: run.open.prevMark, R: run.open.R } : null,
         pending: run.pending ? run.pending.map(o => ({ side: o.side, type: o.type, price: o.price != null ? o.price : null, offset: o.offset || null })) : null,
         curve: run.curve.filter((_, k) => k % 5 === 0).map(c => [c.t, Math.round(c.eq)]) });
     }
@@ -53,7 +53,7 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
       const run = G.backtest(bars, id, { asset, regimes: regs, bench, filters: VF }); const split = bars[Math.floor(bars.length * 0.7)].t; let row = rows.find(x => x.strat === id);
       if (!row) { row = { strat: id, name: G.STRATS[id].name, compat: "class plan", verdict: "CLASS", reasons: [], metrics: run.metrics, is: G.subMetrics(run.trades.filter(t => t.t0 < split)), oos: G.subMetrics(run.trades.filter(t => t.t0 >= split)), refinement: { chosen: vn, variants: [] }, sens: [], regimeStats: {} }; rows.push(row); }
       Object.assign(row, { classPlan: true, refinement: Object.assign({}, row.refinement, { chosen: vn }), chosenAll: G.subMetrics(run.trades), chosenOOS: G.subMetrics(run.trades.filter(t => t.t0 >= split)), trades: run.trades.map(trim),
-        open: run.open ? { t0: run.open.t0, side: run.open.side, entry: run.open.entry, stop: run.open.stop, stop0: run.open.stop0, target: run.open.target, mark: run.open.mark, prevMark: run.open.prevMark, R: run.open.R } : null,
+        open: run.open ? { t0: run.open.t0, side: run.open.side, entry: run.open.entry, entry0: run.open.entry0, units: run.open.units, stop: run.open.stop, stop0: run.open.stop0, target: run.open.target, mark: run.open.mark, prevMark: run.open.prevMark, R: run.open.R } : null,
         pending: run.pending ? run.pending.map(o => ({ side: o.side, type: o.type, price: o.price != null ? o.price : null, offset: o.offset || null })) : null, curve: run.curve.filter((_, k) => k % 5 === 0).map(c => [c.t, Math.round(c.eq)]) }); }
     const picks = plan ? plan.map(x => x[0]) : G.selectForInstrument(rows.filter(r => r.metrics).map(r => ({ strat: r.strat, verdict: r.verdict, oos: r.chosenOOS, all: r.chosenAll }))).map(p => p.strat);
     const last = bars[bars.length - 1];

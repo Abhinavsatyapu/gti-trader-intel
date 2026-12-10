@@ -1,0 +1,18 @@
+name: GTI research
+on: { workflow_dispatch: {} }
+permissions: { contents: write }
+concurrency: { group: gti, cancel-in-progress: false }
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/expand.js
+        env: { ALPHAVANTAGE_API_KEY: "${{ secrets.ALPHAVANTAGE_API_KEY }}" }
+      - run: |
+          git config user.name "gti-bot"; git config user.email "gti-bot@users.noreply.github.com"
+          git add data research; git diff --cached --quiet || git commit -m "Research: instrument expansion"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

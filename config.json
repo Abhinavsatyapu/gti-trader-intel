@@ -17,7 +17,24 @@
       "fx": 0.35,
       "futures": 0.5,
       "options": 0.1
-    }
+    },
+    "riskByClass": {
+      "crypto": 0.025,
+      "us_equity": 0.02,
+      "futures": 0.01,
+      "india_equity": 0.0075,
+      "fx": 0.0075
+    },
+    "ddThrottle": [
+      {
+        "dd": 0.08,
+        "mult": 0.66
+      },
+      {
+        "dd": 0.12,
+        "mult": 0.5
+      }
+    ]
   },
   "approved": [
     "GBPUSD|rsi2",

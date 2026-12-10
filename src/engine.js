@@ -130,11 +130,11 @@
       const riskPer = stop != null ? Math.abs(entry - stop) : (o.riskRef || entry * 0.05);
       const eq = cash; let qty = o.sizeMode === "N" ? (eq * riskPct) / o.N : (eq * riskPct) / riskPer;
       qty = Math.min(qty, (eq * ac.maxLev) / entry); if (!(qty > 0)) return;
-      pos = { side, entry, qty, stop, stop0: stop, risk: riskPer, target: o.target != null ? o.target : (o.targetDist != null ? entry + side * o.targetDist : null), maxBars: o.maxBars, i0: i, t0: bars[i].t, regime: reg ? reg[i] : null };
+      pos = { side, entry, entry0: entry, qty, qty0: qty, units: 1, lastAdd: entry, N: o.N, stop, stop0: stop, risk: riskPer, target: o.target != null ? o.target : (o.targetDist != null ? entry + side * o.targetDist : null), maxBars: o.maxBars, i0: i, t0: bars[i].t, regime: reg ? reg[i] : null };
     };
     const close = (i, px, why) => { if (why === "stop" && pos.stop !== pos.stop0) why = (pos.side > 0 ? pos.stop >= pos.entry : pos.stop <= pos.entry) ? "trailing stop" : "channel exit"; const exit = fillPrice(px, -pos.side); const pnl = (exit - pos.entry) * pos.side * pos.qty; cash += pnl;
-      const R = ((exit - pos.entry) * pos.side) / pos.risk;
-      trades.push({ side: pos.side, t0: pos.t0, t1: bars[i].t, entry: pos.entry, exit, stop0: pos.stop0, pnl, ret: pnl / (cash - pnl), R, bars: i - pos.i0, why, regime: pos.regime ? pos.regime.trend : null });
+      const R = ((exit - pos.entry) * pos.side * pos.qty) / (pos.risk * pos.qty0);
+      trades.push({ side: pos.side, t0: pos.t0, t1: bars[i].t, entry: pos.entry, entry0: pos.entry0, units: pos.units, exit, stop0: pos.stop0, pnl, ret: pnl / (cash - pnl), R, bars: i - pos.i0, why, regime: pos.regime ? pos.regime.trend : null });
       ctx.lastTradeWinner = pnl > 0; pos = null; };
     for (let i = st.warmup; i < bars.length; i++) {
       const k = bars[i];
@@ -160,7 +160,12 @@
         if (!done && pos.stop != null && (pos.side > 0 ? k.c <= pos.stop : k.c >= pos.stop)) { close(i, k.c, "stop"); done = true; }
         if (!done && pos.maxBars != null && i - pos.i0 >= pos.maxBars) { close(i, k.c, "time"); done = true; }
         if (!done && st.exit) { const e = st.exit(i, bars, d, p, pos); if (e === "close") { close(i, k.c, "rule"); done = true; } else if (e === "open") pendingExit = true; }
-        if (!done && pos) { pos.fillBar = false; if (st.manage) st.manage(i, bars, d, p, pos); }
+        if (!done && pos) { pos.fillBar = false; if (st.manage) st.manage(i, bars, d, p, pos);
+          // Turtle pyramiding (Faith, Original Turtle Rules): add 1 unit every ½N in favour, max 4 units; all stops move to 2N from the last add
+          if (opts.pyramid && pos.N > 0 && pos.units < (opts.pyramid.max || 4)) { const step = 0.5 * pos.N, lvl = pos.lastAdd + pos.side * step;
+            const hit = pos.side > 0 ? k.h >= lvl : k.l <= lvl; if (hit) { const fpx = fillPrice(pos.side > 0 ? Math.max(lvl, k.o) : Math.min(lvl, k.o), pos.side);
+              const add = Math.min(pos.qty0, Math.max(0, (cash * ac.maxLev) / fpx - pos.qty)); if (add > 0) { pos.entry = (pos.entry * pos.qty + fpx * add) / (pos.qty + add); pos.qty += add; pos.units++; pos.lastAdd = fpx;
+                const ns = fpx - pos.side * 2 * pos.N; pos.stop = pos.side > 0 ? Math.max(pos.stop, ns) : Math.min(pos.stop, ns); } } } }
       }
       if (!pos && !pending && !pendingExit && i < bars.length) {
         if (!reg || (reg[i] && reg[i].tags.some(t => (st.regimes || opts.regimeTags || []).includes(t)))) {
@@ -176,7 +181,7 @@
       }
       const unreal = pos ? (k.c - pos.entry) * pos.side * pos.qty : 0; curve.push({ t: k.t, eq: cash + unreal });
     }
-    const openPos = pos ? Object.assign({}, pos, { prevMark: bars.length > 1 ? bars[bars.length - 2].c : null, mark: bars[bars.length - 1].c, R: ((bars[bars.length - 1].c - pos.entry) * pos.side) / pos.risk }) : null;
+    const openPos = pos ? Object.assign({}, pos, { R: ((bars[bars.length - 1].c - pos.entry) * pos.side * pos.qty) / (pos.risk * pos.qty0), prevMark: bars.length > 1 ? bars[bars.length - 2].c : null, mark: bars[bars.length - 1].c }) : null;
     const pendingOrders = pending ? pending.filter(o => o.side > 0 || allowShort) : null;
     return { strat: stratId, params: p, trades, curve, open: openPos, pending: pendingOrders, metrics: metrics(trades, curve, eq0, ac.barsPerYear) };
   }
@@ -289,8 +294,8 @@
       let rp = (c.riskByClass && c.riskByClass[cls] != null) ? c.riskByClass[cls] : c.riskPerTrade;
       if (c.ddThrottle) { const dd = (peak - eq) / peak; for (const th of c.ddThrottle) if (dd >= th.dd) rp = Math.min(rp, (c.riskByClass && c.riskByClass[cls] != null ? c.riskByClass[cls] : c.riskPerTrade) * th.mult); }
       if (c.maxHeat) { const heat = [...active.keys()].reduce((x, k) => x + (taken[k] ? taken[k].risk$ : 0), 0); if (heat + eq * rp > c.maxHeat * eq) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${sym} · portfolio heat limit` }); continue; } }
-      const risk$ = eq * rp, perUnit = Math.abs(e.t.entry - e.t.stop0) || e.t.entry * 0.05;
-      let qty = risk$ / perUnit; const cap = (c.notionalCap[cls] || 0.25) * eq / e.t.entry; if (qty > cap) qty = cap;
+      const risk$ = eq * rp, perUnit = Math.abs((e.t.entry0 || e.t.entry) - e.t.stop0) || e.t.entry * 0.05;
+      let qty = (risk$ / perUnit) * (e.t.units || 1); const cap = (c.notionalCap[cls] || 0.25) * eq / e.t.entry; if (qty > cap) qty = cap;
       const dec = e.t.entry > 1000 ? 4 : e.t.entry > 10 ? 2 : 0; qty = cls === "crypto" || cls === "fx" ? +qty.toFixed(dec + 2) : Math.max(1, Math.floor(qty));
       const costR = (e.cd.costBps || 0) / 1e4, id = "T" + String(++seq).padStart(5, "0"); taken[q.k] = { id, qty, costR, risk$ }; active.set(q.k, { cls, symbol: sym });
       fills.push({ id, t: q.t, sym, asset: cls, side: e.t.side > 0 ? "BUY" : "SELL SHORT", qty, px: e.t.entry, notional: qty * e.t.entry, fee: qty * e.t.entry * costR, realized: null, strat: e.cd.strat, tag: "open" });
