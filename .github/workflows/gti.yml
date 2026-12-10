@@ -27,7 +27,7 @@ jobs:
           git config user.name "gti-bot"; git config user.email "gti-bot@users.noreply.github.com"
           git add data docs state.json
           git diff --cached --quiet || git commit -m "GTI run $(date -u +%F' '%H:%M) UTC"
-          git push
+          for i in 1 2 3 4 5; do git pull --rebase -q -X ours && git push && break; sleep 7; done
       - uses: actions/upload-pages-artifact@v3
         with: { path: docs }
   deploy:
