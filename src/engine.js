@@ -31,6 +31,7 @@
     crypto:       { label: "Crypto",          costBps: 12, shorts: true,  maxLev: 1,  barsPerYear: 365 },
     fx:           { label: "Forex",           costBps: 1.5,shorts: true,  maxLev: 5,  barsPerYear: 260 },
     futures:      { label: "Futures (ETF proxies)", costBps: 4, shorts: true, maxLev: 3, barsPerYear: 252 },
+    carry:        { label: "Crypto carry", costBps: 0, shorts: false, maxLev: 1, barsPerYear: 365 },
     options:      { label: "Options",         costBps: 0,  shorts: true,  maxLev: 1,  barsPerYear: 252 }
   };
 
@@ -119,6 +120,9 @@
     const riskPct = opts.riskPct || 0.01, eq0 = opts.equity || 100000;
     const ctx = { bench: opts.bench || null, benchIdx: makeIdx(opts.bench), lastTradeWinner: false };
     const d = st.prepare(bars, p, ctx); const reg = opts.regimeGate ? (opts.regimes || regimes(bars)) : null;
+    const atrP = (() => { const a = atr(bars, 20); return a.map((v, i) => v / bars[i].c); })();
+    const volMultAt = i => { const lo = Math.max(0, i - 252), w = atrP.slice(lo, i + 1).filter(v => v > 0).sort((x, y) => x - y); if (w.length < 60 || !(atrP[i] > 0)) return 1;
+      return Math.max(0.5, Math.min(1.5, w[Math.floor(w.length / 2)] / atrP[i])); };
     const F = opts.filters || {}; const s200 = F.trend200 ? sma(bars.map(x => x.c), 200) : null;
     const regF = (F.skipHighVol || F.skipRange) ? (opts.regimes || regimes(bars)) : null;
     let cash = eq0, pos = null, pending = null, pendingExit = false; const trades = [], curve = [];
@@ -130,11 +134,11 @@
       const riskPer = stop != null ? Math.abs(entry - stop) : (o.riskRef || entry * 0.05);
       const eq = cash; let qty = o.sizeMode === "N" ? (eq * riskPct) / o.N : (eq * riskPct) / riskPer;
       qty = Math.min(qty, (eq * ac.maxLev) / entry); if (!(qty > 0)) return;
-      pos = { side, entry, entry0: entry, qty, qty0: qty, units: 1, lastAdd: entry, N: o.N, stop, stop0: stop, risk: riskPer, target: o.target != null ? o.target : (o.targetDist != null ? entry + side * o.targetDist : null), maxBars: o.maxBars, i0: i, t0: bars[i].t, regime: reg ? reg[i] : null };
+      pos = { side, entry, entry0: entry, qty, qty0: qty, units: 1, lastAdd: entry, N: o.N, stop, stop0: stop, risk: riskPer, volMult: volMultAt(i), target: o.target != null ? o.target : (o.targetDist != null ? entry + side * o.targetDist : null), maxBars: o.maxBars, i0: i, t0: bars[i].t, regime: reg ? reg[i] : null };
     };
     const close = (i, px, why) => { if (why === "stop" && pos.stop !== pos.stop0) why = (pos.side > 0 ? pos.stop >= pos.entry : pos.stop <= pos.entry) ? "trailing stop" : "channel exit"; const exit = fillPrice(px, -pos.side); const pnl = (exit - pos.entry) * pos.side * pos.qty; cash += pnl;
       const R = ((exit - pos.entry) * pos.side * pos.qty) / (pos.risk * pos.qty0);
-      trades.push({ side: pos.side, t0: pos.t0, t1: bars[i].t, entry: pos.entry, entry0: pos.entry0, units: pos.units, exit, stop0: pos.stop0, pnl, ret: pnl / (cash - pnl), R, bars: i - pos.i0, why, regime: pos.regime ? pos.regime.trend : null });
+      trades.push({ side: pos.side, t0: pos.t0, t1: bars[i].t, entry: pos.entry, entry0: pos.entry0, units: pos.units, volMult: pos.volMult, exit, stop0: pos.stop0, pnl, ret: pnl / (cash - pnl), R, bars: i - pos.i0, why, regime: pos.regime ? pos.regime.trend : null });
       ctx.lastTradeWinner = pnl > 0; pos = null; };
     for (let i = st.warmup; i < bars.length; i++) {
       const k = bars[i];
@@ -188,6 +192,16 @@
   function makeIdx(series) { if (!series) return () => null; const m = new Map(); series.forEach((x, i) => m.set(dayKey(x.t), i)); return t => t == null ? null : (m.has(dayKey(t)) ? m.get(dayKey(t)) : null); }
   const dayKey = t => Math.floor(t / 864e5);
 
+  // Crypto funding carry (market-neutral): long spot + short perpetual. Enter when the trailing 7-day average
+  // funding rate is above `enter` (per 8h); exit when it drops below `exit`. P&L = funding collected − round-trip costs.
+  // Returned as trades on a notional of 100 with a reference 'stop' 5% away, so the book sizes it by notional.
+  function carryTrades(fund, p = {}) { const enter = p.enter != null ? p.enter : 0.0001, exit = p.exit != null ? p.exit : 0, cost = p.cost != null ? p.cost : 0.0025, win = p.win || 21;
+    const f = [...fund].sort((a, b) => a.t - b.t), out = []; let pos = null, acc = 0;
+    for (let i = win; i < f.length; i++) { let m = 0; for (let j = i - win; j < i; j++) m += f[j].r; m /= win;
+      if (pos) { acc += f[i].r; if (m < exit || i === f.length - 1 && false) { const ret = acc - cost; out.push({ side: 1, t0: pos, t1: f[i].t, entry: 100, exit: 100 * (1 + ret), entry0: 100, stop0: 95, R: ret * 100 / 5, why: "funding turned", units: 1, volMult: 1 }); pos = null; acc = 0; } }
+      else if (m > enter) { pos = f[i].t; acc = 0; } }
+    const open = pos ? { t0: pos, side: 1, entry: 100, entry0: 100, stop0: 95, stop: 95, mark: 100 * (1 + acc - cost / 2), prevMark: 100 * (1 + acc - cost / 2), R: (acc - cost / 2) * 20, units: 1, volMult: 1 } : null;
+    return { trades: out, open }; }
   // ---------------- metrics & validation ----------------
   function maxDD(eqs) { let pk = -Infinity, dd = 0; for (const e of eqs) { pk = Math.max(pk, e); dd = Math.max(dd, (pk - e) / pk); } return dd; }
   function metrics(trades, curve, eq0, bpy) {
@@ -288,16 +302,17 @@
       const act = [...active.values()]; let reject = null;
       if (inHalt(q.t)) reject = "manual kill switch"; else if (halted) reject = "kill switch active"; else if (act.length >= c.maxOpen) reject = "max open positions";
       else if (act.filter(x => x.cls === cls).length >= c.maxPerClass) reject = "asset-class limit";
-      else if (act.some(x => x.symbol === sym)) reject = "position already open";
+      else if (act.some(x => x.symbol === sym && (!c.stackStrategies || x.sleeve === (e.cd.sleeve || "trend")))) reject = "position already open";
       else if (c.dailyLossLimit && (dayPnl[dKey(q.t)] || 0) <= -c.dailyLossLimit * eq) reject = "daily loss limit";
       if (reject) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${e.t.side > 0 ? "BUY" : "SELL"} ${sym} · ${e.cd.strat} · ${reject}` }); continue; }
       let rp = (c.riskByClass && c.riskByClass[cls] != null) ? c.riskByClass[cls] : c.riskPerTrade;
+      if (c.volTarget) rp *= (e.t.volMult || 1);
       if (c.ddThrottle) { const dd = (peak - eq) / peak; for (const th of c.ddThrottle) if (dd >= th.dd) rp = Math.min(rp, (c.riskByClass && c.riskByClass[cls] != null ? c.riskByClass[cls] : c.riskPerTrade) * th.mult); }
       if (c.maxHeat) { const heat = [...active.keys()].reduce((x, k) => x + (taken[k] ? taken[k].risk$ : 0), 0); if (heat + eq * rp > c.maxHeat * eq) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${sym} · portfolio heat limit` }); continue; } }
       const risk$ = eq * rp, perUnit = Math.abs((e.t.entry0 || e.t.entry) - e.t.stop0) || e.t.entry * 0.05;
       let qty = (risk$ / perUnit) * (e.t.units || 1); const cap = (c.notionalCap[cls] || 0.25) * eq / e.t.entry; if (qty > cap) qty = cap;
       const dec = e.t.entry > 1000 ? 4 : e.t.entry > 10 ? 2 : 0; qty = cls === "crypto" || cls === "fx" ? +qty.toFixed(dec + 2) : Math.max(1, Math.floor(qty));
-      const costR = (e.cd.costBps || 0) / 1e4, id = "T" + String(++seq).padStart(5, "0"); taken[q.k] = { id, qty, costR, risk$ }; active.set(q.k, { cls, symbol: sym });
+      const costR = (e.cd.costBps || 0) / 1e4, id = "T" + String(++seq).padStart(5, "0"); taken[q.k] = { id, qty, costR, risk$ }; active.set(q.k, { cls, symbol: sym, strat: e.cd.strat, sleeve: e.cd.sleeve || "trend" });
       fills.push({ id, t: q.t, sym, asset: cls, side: e.t.side > 0 ? "BUY" : "SELL SHORT", qty, px: e.t.entry, notional: qty * e.t.entry, fee: qty * e.t.entry * costR, realized: null, strat: e.cd.strat, tag: "open" });
       log.push({ t: q.t, lvl: "info", msg: `${e.t.side > 0 ? "BUY" : "SELL SHORT"} ${qty} ${sym} @ ${e.t.entry.toFixed(4)} · ${e.cd.strat} · stop ${e.t.stop0 != null ? e.t.stop0.toFixed(4) : "—"}` });
       if (!e.closed) { const unreal = (e.t.mark - e.t.entry) * e.t.side * qty; const ref = dKey(e.t.t0) >= dKey(e.cd.lastT || asOf) ? e.t.entry : (e.t.prevMark != null ? e.t.prevMark : e.t.entry);
@@ -333,6 +348,6 @@
     return { ready: checks.every(c => c[1]), checks };
   }
 
-  const API = { IND, ASSET, STRATS, regimes, backtest, validate, refine, selectForInstrument, REFINEMENTS, subMetrics, monteCarlo, metrics, accountSim, paperPortfolio, liveReadiness, LIVE_RULES, DEFAULT_RISK, fmt };
+  const API = { carryTrades, IND, ASSET, STRATS, regimes, backtest, validate, refine, selectForInstrument, REFINEMENTS, subMetrics, monteCarlo, metrics, accountSim, paperPortfolio, liveReadiness, LIVE_RULES, DEFAULT_RISK, fmt };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.GTI = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);
