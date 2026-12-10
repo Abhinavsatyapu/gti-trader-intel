@@ -74,10 +74,22 @@ async function load(sym, asset, dir) {
     const out = { sym, asset, source: got.source, updated: Date.now(), bars }; fs.writeFileSync(f, JSON.stringify(out)); return out;
   } catch (e) { if (cache) return Object.assign(cache, { stale: true, error: String(e.message || e) }); throw e; }
 }
+// Perpetual funding history (8-hour rates). Binance first; Binance blocks US-hosted runners (HTTP 451), so fall back to
+// BitMEX (8h funding, long history) and then Hyperliquid (hourly funding, summed into 8h buckets).
 async function funding(sym, dir) { const f = path.join(dir, "FUND_" + sym + ".json"); let c = []; try { c = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) {}
   if (process.env.GTI_OFFLINE && c.length) return c;
-  let st = c.length ? c[c.length - 1].t + 1 : Date.UTC(2019, 8, 1); const out = c.slice();
-  for (let k = 0; k < 20; k++) { let j; try { const r = await fetch(`https://fapi.binance.com/fapi/v1/fundingRate?symbol=${sym}USDT&startTime=${st}&limit=1000`); if (!r.ok) throw new Error("binance futures " + r.status); j = await r.json(); } catch (e) { if (out.length) break; throw e; }
-    if (!Array.isArray(j) || !j.length) break; j.forEach(x => out.push({ t: +x.fundingTime, r: +x.fundingRate })); st = +j[j.length - 1].fundingTime + 1; if (j.length < 1000) break; await sleep(250); }
-  fs.writeFileSync(f, JSON.stringify(out)); return out; }
+  const since = c.length ? c[c.length - 1].t + 1 : Date.UTC(2019, 8, 1); let add = [], src = null, errs = [];
+  try { let st = since; for (let k = 0; k < 30; k++) { const r = await fetch(`https://fapi.binance.com/fapi/v1/fundingRate?symbol=${sym}USDT&startTime=${st}&limit=1000`); if (!r.ok) throw new Error("binance " + r.status);
+      const j = await r.json(); if (!j.length) break; j.forEach(x => add.push({ t: +x.fundingTime, r: +x.fundingRate })); st = +j[j.length - 1].fundingTime + 1; if (j.length < 1000) break; await sleep(250); } src = "binance"; }
+  catch (e) { errs.push(e.message); add = []; }
+  if (!src) { const bm = { BTC: "XBTUSD", ETH: "ETHUSD", SOL: "SOLUSD", XRP: "XRPUSD", BNB: "BNBUSD", DOGE: "DOGEUSD" }[sym];
+    if (bm) try { let st = since; for (let k = 0; k < 40; k++) { const r = await fetch(`https://www.bitmex.com/api/v1/funding?symbol=${bm}&count=500&reverse=false&startTime=${new Date(st).toISOString()}`); if (!r.ok) throw new Error("bitmex " + r.status);
+        const j = await r.json(); if (!j.length) break; j.forEach(x => add.push({ t: Date.parse(x.timestamp), r: +x.fundingRate })); st = Date.parse(j[j.length - 1].timestamp) + 1; if (j.length < 500) break; await sleep(2200); } src = "bitmex"; }
+      catch (e) { errs.push(e.message); add = []; } }
+  if (!src) try { let st = since; const hourly = []; for (let k = 0; k < 80; k++) { const r = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "fundingHistory", coin: sym, startTime: st }) });
+      if (!r.ok) throw new Error("hyperliquid " + r.status); const j = await r.json(); if (!j.length) break; j.forEach(x => hourly.push({ t: +x.time, r: +x.fundingRate })); st = +j[j.length - 1].time + 1; if (j.length < 500) break; await sleep(300); }
+    const B = new Map(); for (const h of hourly) { const k = Math.floor(h.t / 288e5) * 288e5; B.set(k, (B.get(k) || 0) + h.r); } add = [...B.entries()].map(([t, r]) => ({ t, r })).sort((x, y) => x.t - y.t); src = "hyperliquid"; }
+    catch (e) { errs.push(e.message); }
+  if (!add.length && !c.length) throw new Error("funding unavailable: " + errs.join("; "));
+  const out = c.concat(add.filter(x => !c.length || x.t > c[c.length - 1].t)); fs.writeFileSync(f, JSON.stringify(out)); return out; }
 module.exports = { load, funding };
