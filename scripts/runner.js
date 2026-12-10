@@ -50,7 +50,7 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
     const picks = G.selectForInstrument(rows.filter(r => r.metrics).map(r => ({ strat: r.strat, verdict: r.verdict, oos: r.chosenOOS, all: r.chosenAll }))).map(p => p.strat);
     const last = bars[bars.length - 1];
     results.push({ sym, asset, source: d.source, stale: !!d.stale, n: bars.length, from: bars[0].t, to: last.t, last: last.c, chg: last.c / bars[bars.length - 2].c - 1, regimeNow: regs[regs.length - 1], rows, picks,
-      spark: bars.slice(-120).map(b => +b.c.toPrecision(6)) });
+      spark: bars.slice(-120).map(b => +b.c.toPrecision(6)), ohlc: bars.slice(-400).map(b => [Math.round(b.t / 1000), +b.o.toPrecision(6), +b.h.toPrecision(6), +b.l.toPrecision(6), +b.c.toPrecision(6), Math.round(b.v)]) });
     log("tested", sym, rows.map(r => r.strat + ":" + r.verdict[0]).join(" "), "picks:", picks.join(",") || "none");
   }
   // ---- accounts ----

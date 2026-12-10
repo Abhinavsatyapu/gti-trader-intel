@@ -59,6 +59,7 @@ async function yahooDaily(sym) {
 async function load(sym, asset, dir) {
   const f = path.join(dir, sym.replace(/[^A-Za-z0-9._-]/g, "_") + ".json"); let cache = null;
   try { cache = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) {}
+  if (process.env.GTI_OFFLINE && cache) return cache; // local testing from the committed cache
   const full = !cache || !cache.bars || cache.bars.length < 300;
   // Yahoo for stocks / ETFs / India (full adjusted history, no key); Alpha Vantage for FX; Binance/Coinbase for crypto.
   // Alpha Vantage equities remain as a fallback (free keys: 25 calls/day, compact only).
