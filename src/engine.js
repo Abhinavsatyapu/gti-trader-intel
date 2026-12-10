@@ -286,10 +286,13 @@
       else if (act.some(x => x.symbol === sym)) reject = "position already open";
       else if (c.dailyLossLimit && (dayPnl[dKey(q.t)] || 0) <= -c.dailyLossLimit * eq) reject = "daily loss limit";
       if (reject) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${e.t.side > 0 ? "BUY" : "SELL"} ${sym} · ${e.cd.strat} · ${reject}` }); continue; }
-      const risk$ = eq * c.riskPerTrade, perUnit = Math.abs(e.t.entry - e.t.stop0) || e.t.entry * 0.05;
+      let rp = (c.riskByClass && c.riskByClass[cls] != null) ? c.riskByClass[cls] : c.riskPerTrade;
+      if (c.ddThrottle) { const dd = (peak - eq) / peak; for (const th of c.ddThrottle) if (dd >= th.dd) rp = Math.min(rp, (c.riskByClass && c.riskByClass[cls] != null ? c.riskByClass[cls] : c.riskPerTrade) * th.mult); }
+      if (c.maxHeat) { const heat = [...active.keys()].reduce((x, k) => x + (taken[k] ? taken[k].risk$ : 0), 0); if (heat + eq * rp > c.maxHeat * eq) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${sym} · portfolio heat limit` }); continue; } }
+      const risk$ = eq * rp, perUnit = Math.abs(e.t.entry - e.t.stop0) || e.t.entry * 0.05;
       let qty = risk$ / perUnit; const cap = (c.notionalCap[cls] || 0.25) * eq / e.t.entry; if (qty > cap) qty = cap;
       const dec = e.t.entry > 1000 ? 4 : e.t.entry > 10 ? 2 : 0; qty = cls === "crypto" || cls === "fx" ? +qty.toFixed(dec + 2) : Math.max(1, Math.floor(qty));
-      const costR = (e.cd.costBps || 0) / 1e4, id = "T" + String(++seq).padStart(5, "0"); taken[q.k] = { id, qty, costR }; active.set(q.k, { cls, symbol: sym });
+      const costR = (e.cd.costBps || 0) / 1e4, id = "T" + String(++seq).padStart(5, "0"); taken[q.k] = { id, qty, costR, risk$ }; active.set(q.k, { cls, symbol: sym });
       fills.push({ id, t: q.t, sym, asset: cls, side: e.t.side > 0 ? "BUY" : "SELL SHORT", qty, px: e.t.entry, notional: qty * e.t.entry, fee: qty * e.t.entry * costR, realized: null, strat: e.cd.strat, tag: "open" });
       log.push({ t: q.t, lvl: "info", msg: `${e.t.side > 0 ? "BUY" : "SELL SHORT"} ${qty} ${sym} @ ${e.t.entry.toFixed(4)} · ${e.cd.strat} · stop ${e.t.stop0 != null ? e.t.stop0.toFixed(4) : "—"}` });
       if (!e.closed) { const unreal = (e.t.mark - e.t.entry) * e.t.side * qty; const ref = dKey(e.t.t0) >= dKey(e.cd.lastT || asOf) ? e.t.entry : (e.t.prevMark != null ? e.t.prevMark : e.t.entry);
