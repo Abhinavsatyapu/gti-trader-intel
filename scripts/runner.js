@@ -91,7 +91,10 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, entry0: t
       const mo = (a) => { const m = {}; a.closed.forEach(t => { const k = new Date(t.t1).toISOString().slice(0, 7); m[k] = (m[k] || 0) + t.pnl; }); return m; }, A = mo(base), B = mo(alone), ks = [...new Set([...Object.keys(A), ...Object.keys(B)])];
       const x = ks.map(k => A[k] || 0), y = ks.map(k => B[k] || 0), mx = x.reduce((p, q) => p + q, 0) / (x.length || 1), my = y.reduce((p, q) => p + q, 0) / (y.length || 1);
       let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < x.length; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) ** 2; syy += (y[i] - my) ** 2; }
-      sleeveReport[name] = { enabled: !!EN[name], instruments: C.map(c => c.symbol), alone: sum(alone), withIt: sum(withIt), corr: sxx && syy ? sxy / Math.sqrt(sxx * syy) : null }; } }
+      const yr = {}; let e0 = riskCfg.startEquity; for (const t of [...alone.closed].sort((p, q) => p.t1 - q.t1)) { const y = new Date(t.t1).getUTCFullYear(); yr[y] = yr[y] || { s: e0, p: 0, n: 0, w: 0 }; yr[y].p += t.pnl; yr[y].n++; if (t.pnl > 0) yr[y].w++; e0 += t.pnl; }
+      sleeveReport[name] = { enabled: !!EN[name], instruments: C.map(c => c.symbol), alone: sum(alone), withIt: sum(withIt), corr: sxx && syy ? sxy / Math.sqrt(sxx * syy) : null,
+        years: Object.fromEntries(Object.entries(yr).map(([y, v]) => [y, { ret: v.p / v.s, n: v.n, wr: v.w / v.n }])),
+        book: { curve: alone.curve, closed: alone.closed.slice(0, 400), open: alone.open, nav: alone.nav, unrealized: alone.unrealized, realized: alone.realized } }; } }
   const readiness = G.liveReadiness(live, cfg.broker);
   const strip = a => Object.assign({}, a, { fills: a.fills.slice(0, 1500), log: a.log.slice(0, 600), closed: a.closed.slice(0, 1500) });
   const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, sleeves: cfg.sleeves || null, sleeveReport, classPlan: cfg.classPlan || null, halts: cfg.halts || [], repo: process.env.GITHUB_REPOSITORY || "Abhinavsatyapu/gti-trader-intel", approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
