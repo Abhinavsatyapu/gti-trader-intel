@@ -45,7 +45,7 @@ async function cryptoDaily(sym, full) {
 async function yahooDaily(sym) {
   const hosts = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com", "https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]; let last;
   for (let a = 0; a < hosts.length; a++) { const h = hosts[a]; await sleep(a ? 4000 * a : 1200); try {
-      const r = await fetch(`${h}/v8/finance/chart/${encodeURIComponent(sym)}?range=max&interval=1d&events=div%2Csplit&includeAdjustedClose=true`, { headers: { "User-Agent": "Mozilla/5.0 (gti-research)" } });
+      const r = await fetch(`${h}/v8/finance/chart/${encodeURIComponent(sym)}?period1=946684800&period2=${Math.floor(Date.now() / 1000)}&interval=1d&events=div%2Csplit&includeAdjustedClose=true`, { headers: { "User-Agent": "Mozilla/5.0 (gti-research)" } });
       if (!r.ok) throw new Error("yahoo " + r.status); const j = await r.json(); const res = j.chart && j.chart.result && j.chart.result[0]; if (!res) throw new Error("yahoo: no result");
       const q = res.indicators.quote[0], adj = (res.indicators.adjclose && res.indicators.adjclose[0].adjclose) || q.close; const out = [];
       for (let i = 0; i < res.timestamp.length; i++) { const c = q.close[i], a = adj[i]; if ([q.open[i], q.high[i], q.low[i], c, a].some(v => v == null || !(v > 0))) continue; const f = a / c;
@@ -63,7 +63,7 @@ async function load(sym, asset, dir) {
   // Yahoo for stocks / ETFs / India (full adjusted history, no key); Alpha Vantage for FX; Binance/Coinbase for crypto.
   // Alpha Vantage equities remain as a fallback (free keys: 25 calls/day, compact only).
   if (asset !== "crypto" && asset !== "fx") { try { const y = await yahooDaily(sym); const out = { sym, asset, source: y.source, updated: Date.now(), bars: y.bars };
-      if (out.bars.length >= 300) { fs.writeFileSync(f, JSON.stringify(out)); return out; } } catch (e) { if (cache) return Object.assign(cache, { stale: true, error: String(e.message || e) }); throw new Error("Yahoo unavailable: " + (e.message || e)); } }
+      if (out.bars.length >= 300) { fs.writeFileSync(f, JSON.stringify(out)); return out; } throw new Error("only " + out.bars.length + " bars"); } catch (e) { if (cache) return Object.assign(cache, { stale: true, error: String(e.message || e) }); throw new Error("Yahoo unavailable: " + (e.message || e)); } }
   const fn = asset === "crypto" ? cryptoDaily : asset === "fx" ? fxDaily : equityDaily;
   if (cache && !full && asset === "fx" && Date.now() - (cache.updated || 0) < 6 * 3600e3) return cache;
   try { const got = await fn(sym, full); let bars = got.bars;
