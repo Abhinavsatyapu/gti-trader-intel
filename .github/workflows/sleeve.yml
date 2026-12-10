@@ -1,0 +1,20 @@
+name: GTI sleeve switch
+on:
+  workflow_dispatch:
+    inputs:
+      sleeve: { description: "optional sleeve", required: true, type: choice, options: [meanrev, carry] }
+      state: { description: "on or off", required: true, type: choice, options: ["on", "off"] }
+permissions: { contents: write, actions: write }
+concurrency: { group: gti-kill, cancel-in-progress: false }
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node -e 'const fs=require("fs"),c=JSON.parse(fs.readFileSync("config.json"));c.sleeves.enabled=c.sleeves.enabled||{};c.sleeves.enabled[process.argv[1]]=process.argv[2]==="on";fs.writeFileSync("config.json",JSON.stringify(c,null,2));console.log(c.sleeves.enabled)' "${{ inputs.sleeve }}" "${{ inputs.state }}"
+          git config user.name "gti-bot"; git config user.email "gti-bot@users.noreply.github.com"
+          git add config.json; git diff --cached --quiet || git commit -m "Sleeve ${{ inputs.sleeve }} ${{ inputs.state }}"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
+          gh workflow run gti.yml --ref main
+        env: { GH_TOKEN: "${{ github.token }}" }

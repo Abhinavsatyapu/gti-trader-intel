@@ -64,6 +64,13 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, entry0: t
   // ---- accounts ----
   const costOf = a => G.ASSET[a].costBps; const asOf = Math.max(...Object.values(series).map(d => d.bars[d.bars.length - 1].t));
   const mkCands = (keys) => { const c = []; for (const r of results) for (const row of r.rows) if (row.trades && keys.has(r.sym + "|" + row.strat)) c.push({ symbol: r.sym, asset: r.asset, strat: row.strat, trades: row.trades, open: row.open, enabled: true, costBps: costOf(r.asset), lastT: r.to }); return c; };
+  // ---- extra sleeves: index mean-reversion (RSI(2), original rules) and crypto funding carry ----
+  const sleeveC = []; const SL = cfg.sleeves || {};
+  for (const [sym, a] of SL.meanrev || []) { const d = series[sym]; if (!d) continue; const r = G.backtest(d.bars, "rsi2", { asset: a });
+    sleeveC.push({ symbol: sym, asset: "meanrev", sleeve: "meanrev", strat: "rsi2", trades: r.trades.map(trim), open: r.open ? Object.assign({}, r.open) : null, enabled: true, costBps: costOf(a), lastT: d.bars[d.bars.length - 1].t }); }
+  if (SL.carry && !DEMO) { const { funding } = require(path.join(ROOT, "src/data.js")); for (const coin of SL.carry) { try { const f = await funding(coin, path.join(ROOT, "data")); const x = G.carryTrades(f);
+        sleeveC.push({ symbol: coin + "-CARRY", asset: "carry", sleeve: "carry", strat: "carry", trades: x.trades, open: x.open, enabled: true, costBps: 0, lastT: f[f.length - 1].t }); log("carry", coin, f.length, "funding prints"); }
+      catch (e) { errors.push({ sym: coin + "-CARRY", asset: "carry", error: String(e.message || e) }); } } }
   const proposed = new Set(results.flatMap(r => r.picks.map(p => r.sym + "|" + p)));
   const approved = new Set(cfg.approved || []); for (const r of results) if ((cfg.classPlan || {})[r.asset]) r.picks.forEach(p => approved.add(r.sym + "|" + p));
   if (approved.size && !state.accountStart) { state.accountStart = asOf; log("account track record starts", new Date(asOf).toISOString()); }
@@ -72,11 +79,22 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, entry0: t
   const haltPx = {}; for (const h of cfg.halts || []) for (const [sym, d] of Object.entries(series)) { const b = d.bars.find(x => x.t >= h.from - 864e5 + 1) || d.bars[d.bars.length - 1]; (haltPx[sym] = haltPx[sym] || {})[h.from] = b.c; }
   const riskCfg = Object.assign({}, cfg.risk, { startEquity: cfg.account.startEquity, asOf, halts: cfg.halts || [], haltPx });
   const oosStart = Math.min(...results.map(r => r.from + (r.to - r.from) * 0.7));
-  const live = G.accountSim(mkCands(approved), Object.assign({}, riskCfg, { start: state.accountStart || asOf }));
-  const oosBook = G.accountSim(mkCands(proposed), Object.assign({}, riskCfg, { start: oosStart, halts: [] }));
+  const EN = (cfg.sleeves && cfg.sleeves.enabled) || {}, onC = sleeveC.filter(x => EN[x.sleeve]);
+  const live = G.accountSim(mkCands(approved).concat(onC), Object.assign({}, riskCfg, { start: state.accountStart || asOf }));
+  const oosBook = G.accountSim(mkCands(proposed).concat(onC), Object.assign({}, riskCfg, { start: oosStart, halts: [] }));
+  // ---- sleeve report: each optional sleeve alone, and the directional book with / without it (same window, same risk) ----
+  const sleeveReport = {}; { const dirC = mkCands(proposed), base = G.accountSim(dirC, Object.assign({}, riskCfg, { start: oosStart, halts: [] })), yrs = (asOf - oosStart) / 365.25 / 864e5, cg = n => (n / riskCfg.startEquity) ** (1 / yrs) - 1;
+    const sum = a => ({ cagr: cg(a.nav), dd: a.stats.maxDD, wr: a.stats.winRate, pf: a.stats.pf, trades: a.stats.trades, avgHold: a.closed.length ? a.closed.reduce((x, t) => x + t.hold, 0) / a.closed.length : 0 });
+    sleeveReport.directional = sum(base);
+    for (const name of ["meanrev", "carry"]) { const C = sleeveC.filter(x => x.sleeve === name); if (!C.length) continue;
+      const alone = G.accountSim(C, Object.assign({}, riskCfg, { start: oosStart, halts: [] })), withIt = G.accountSim(dirC.concat(C), Object.assign({}, riskCfg, { start: oosStart, halts: [] }));
+      const mo = (a) => { const m = {}; a.closed.forEach(t => { const k = new Date(t.t1).toISOString().slice(0, 7); m[k] = (m[k] || 0) + t.pnl; }); return m; }, A = mo(base), B = mo(alone), ks = [...new Set([...Object.keys(A), ...Object.keys(B)])];
+      const x = ks.map(k => A[k] || 0), y = ks.map(k => B[k] || 0), mx = x.reduce((p, q) => p + q, 0) / (x.length || 1), my = y.reduce((p, q) => p + q, 0) / (y.length || 1);
+      let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < x.length; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) ** 2; syy += (y[i] - my) ** 2; }
+      sleeveReport[name] = { enabled: !!EN[name], instruments: C.map(c => c.symbol), alone: sum(alone), withIt: sum(withIt), corr: sxx && syy ? sxy / Math.sqrt(sxx * syy) : null }; } }
   const readiness = G.liveReadiness(live, cfg.broker);
   const strip = a => Object.assign({}, a, { fills: a.fills.slice(0, 1500), log: a.log.slice(0, 600), closed: a.closed.slice(0, 1500) });
-  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, classPlan: cfg.classPlan || null, halts: cfg.halts || [], repo: process.env.GITHUB_REPOSITORY || "Abhinavsatyapu/gti-trader-intel", approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
+  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, sleeves: cfg.sleeves || null, sleeveReport, classPlan: cfg.classPlan || null, halts: cfg.halts || [], repo: process.env.GITHUB_REPOSITORY || "Abhinavsatyapu/gti-trader-intel", approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
     research: R, results, account: strip(live), oosBook: strip(oosBook), readiness };
   fs.mkdirSync(path.join(ROOT, "docs"), { recursive: true });
   const json = JSON.stringify(out); const enc = await seal(json);

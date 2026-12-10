@@ -16,14 +16,18 @@
       "crypto": 0.2,
       "fx": 0.35,
       "futures": 0.5,
-      "options": 0.1
+      "options": 0.1,
+      "meanrev": 0.25,
+      "carry": 0.3
     },
     "riskByClass": {
       "crypto": 0.025,
       "us_equity": 0.02,
       "futures": 0.01,
       "india_equity": 0.0075,
-      "fx": 0.0075
+      "fx": 0.0075,
+      "meanrev": 0.013,
+      "carry": 0.015
     },
     "ddThrottle": [
       {
@@ -34,7 +38,9 @@
         "dd": 0.12,
         "mult": 0.5
       }
-    ]
+    ],
+    "volTarget": true,
+    "stackStrategies": true
   },
   "approved": [
     "GBPUSD|rsi2",
@@ -130,5 +136,44 @@
         "calm"
       ]
     ]
+  },
+  "sleeves": {
+    "meanrev": [
+      [
+        "SPY",
+        "us_equity"
+      ],
+      [
+        "QQQ",
+        "us_equity"
+      ],
+      [
+        "IWM",
+        "us_equity"
+      ],
+      [
+        "NIFTYBEES.NS",
+        "india_equity"
+      ],
+      [
+        "TLT",
+        "futures"
+      ],
+      [
+        "GLD",
+        "futures"
+      ]
+    ],
+    "carry": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "XRP",
+      "BNB"
+    ],
+    "enabled": {
+      "meanrev": false,
+      "carry": false
+    }
   }
 }
