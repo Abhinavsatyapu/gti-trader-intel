@@ -18,4 +18,7 @@ const cands=['turtle1','rsi2','holygrail'].map(s=>{const x=G.backtest(b,s,{asset
 const pp=G.paperPortfolio(cands,{paperStart:b[2500].t});ok(pp.closed.length>0,'paper trades '+pp.closed.length+' eq '+pp.nav.toFixed(0)+' fills '+pp.fills.length+' unreal '+pp.unrealized.toFixed(0));
 ok(pp.closed.every((t,i,a)=>!a.some((u,j)=>j!==i&&u.sym===t.sym&&u.t0<t.t1&&t.t0<u.t1)),'no overlapping positions same symbol');
 const lr=G.liveReadiness(pp,null);ok(lr.ready===false,'live locked without broker');
+// dashboard script must parse
+{const fs=require('fs'),vm=require('vm');const h=fs.readFileSync(__dirname+'/../src/dashboard.html','utf8');const js=h.slice(h.indexOf('<script>')+8,h.lastIndexOf('</script>')).replace('__AUTH__','{}');
+ let okp=true;try{new vm.Script(js)}catch(e){okp=false;console.log(e.message)}ok(okp,'dashboard script parses')}
 console.log(fail?`${fail} FAILED`:'ALL PASS');process.exit(fail?1:0);

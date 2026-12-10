@@ -261,6 +261,12 @@
     const ev = []; for (const cd of candidates) { if (!cd.enabled) continue;
       for (const t of cd.trades) if (t.t0 >= start) ev.push({ cd, t, closed: true });
       if (cd.open && cd.open.t0 >= start) ev.push({ cd, t: cd.open, closed: false }); }
+    // manual kill switch: block entries inside a halt window and flatten everything open at the window start
+    const halts = (c.halts || []).map(h => ({ from: h.from, to: h.to || Infinity })).filter(h => h.from <= asOf);
+    const inHalt = t => halts.some(h => t >= h.from && t < h.to);
+    for (const e of ev) { const h = halts.find(h => e.t.t0 < h.from && (!e.closed || e.t.t1 > h.from)); if (!h) continue;
+      const hp = c.haltPx && c.haltPx[e.cd.symbol] && c.haltPx[e.cd.symbol][h.from]; if (!(hp > 0)) continue;
+      e.t = Object.assign({}, e.t, { t1: Math.max(h.from, e.t.t0), exit: hp, why: "kill switch", R: e.t.stop0 != null ? (hp - e.t.entry) * e.t.side / Math.abs(e.t.entry - e.t.stop0) : 0 }); e.closed = true; }
     // chronological event queue: entries at t0, exits at t1 (exits first on the same timestamp)
     const Q = []; ev.forEach((e, k) => { Q.push({ t: e.t.t0, kind: 1, e, k }); if (e.closed) Q.push({ t: e.t.t1, kind: 0, e, k }); });
     Q.sort((x, y) => x.t - y.t || x.kind - y.kind);
@@ -272,13 +278,13 @@
         fills.push({ id: tk.id, t: q.t, sym, asset: cls, side: e.t.side > 0 ? "SELL" : "BUY TO COVER", qty: tk.qty, px: e.t.exit, notional: tk.qty * e.t.exit, fee: tk.qty * e.t.exit * tk.costR, realized: pnl, strat: e.cd.strat, tag: e.t.why || "exit" });
         closed.push({ id: tk.id, sym, asset: cls, strat: e.cd.strat, side: e.t.side, qty: tk.qty, t0: e.t.t0, t1: e.t.t1, entry: e.t.entry, exit: e.t.exit, stop: e.t.stop0, R: e.t.R, pnl, fees: tk.qty * (e.t.entry + e.t.exit) * tk.costR, why: e.t.why, hold: (e.t.t1 - e.t.t0) / 864e5 });
         log.push({ t: q.t, lvl: pnl >= 0 ? "good" : "bad", msg: `CLOSE ${sym} @ ${e.t.exit.toFixed(4)} · ${e.t.why || "exit"} · ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${e.t.R >= 0 ? "+" : ""}${e.t.R.toFixed(2)}R)` });
-        if (!halted && (peak - eq) / peak >= c.killSwitchDD) { halted = true; log.push({ t: q.t, lvl: "bad", msg: `KILL SWITCH — drawdown ≥ ${(c.killSwitchDD * 100).toFixed(0)}%, new entries halted` }); }
+        if (!halted && c.killSwitchDD && (peak - eq) / peak >= c.killSwitchDD) { halted = true; log.push({ t: q.t, lvl: "bad", msg: `KILL SWITCH — drawdown ≥ ${(c.killSwitchDD * 100).toFixed(0)}%, new entries halted` }); }
         continue; }
       const act = [...active.values()]; let reject = null;
-      if (halted) reject = "kill switch active"; else if (act.length >= c.maxOpen) reject = "max open positions";
+      if (inHalt(q.t)) reject = "manual kill switch"; else if (halted) reject = "kill switch active"; else if (act.length >= c.maxOpen) reject = "max open positions";
       else if (act.filter(x => x.cls === cls).length >= c.maxPerClass) reject = "asset-class limit";
       else if (act.some(x => x.symbol === sym)) reject = "position already open";
-      else if ((dayPnl[dKey(q.t)] || 0) <= -c.dailyLossLimit * eq) reject = "daily loss limit";
+      else if (c.dailyLossLimit && (dayPnl[dKey(q.t)] || 0) <= -c.dailyLossLimit * eq) reject = "daily loss limit";
       if (reject) { log.push({ t: q.t, lvl: "warn", msg: `REJECT ${e.t.side > 0 ? "BUY" : "SELL"} ${sym} · ${e.cd.strat} · ${reject}` }); continue; }
       const risk$ = eq * c.riskPerTrade, perUnit = Math.abs(e.t.entry - e.t.stop0) || e.t.entry * 0.05;
       let qty = risk$ / perUnit; const cap = (c.notionalCap[cls] || 0.25) * eq / e.t.entry; if (qty > cap) qty = cap;
@@ -297,7 +303,7 @@
     curve.push({ t: asOf, eq: nav });
     const byKey = (f) => { const m = {}; for (const x of closed) { const k = f(x); m[k] = m[k] || { realized: 0, unreal: 0, trades: 0, wins: 0 }; m[k].realized += x.pnl; m[k].trades++; if (x.pnl > 0) m[k].wins++; }
       for (const o of open) { const k = f(o); m[k] = m[k] || { realized: 0, unreal: 0, trades: 0, wins: 0 }; m[k].unreal += o.unreal; } return m; };
-    return { cfg: c, start, asOf, startEquity: c.startEquity, nav, cashEquity: eq, realized: eq - c.startEquity, unrealized: unreal, dayPnl: realizedToday + open.reduce((x, o) => x + o.dayChg, 0),
+    return { haltActive: halts.some(h => h.to === Infinity), cfg: c, start, asOf, startEquity: c.startEquity, nav, cashEquity: eq, realized: eq - c.startEquity, unrealized: unreal, dayPnl: realizedToday + open.reduce((x, o) => x + o.dayChg, 0),
       realizedToday, gross, net, grossPct: gross / nav, netPct: net / nav, openRisk: open.reduce((x, o) => x + o.risk$, 0), halted,
       open, closed: closed.sort((p, q) => q.t1 - p.t1), fills: fills.sort((p, q) => q.t - p.t), log: log.sort((p, q) => q.t - p.t), curve,
       byStrategy: byKey(x => x.strat), byAsset: byKey(x => x.asset),

@@ -5,11 +5,11 @@
     "startEquity": 100000
   },
   "risk": {
-    "riskPerTrade": 0.005,
+    "riskPerTrade": 0.015,
     "maxOpen": 46,
     "maxPerClass": 46,
-    "dailyLossLimit": 0.02,
-    "killSwitchDD": 0.1
+    "dailyLossLimit": null,
+    "killSwitchDD": null
   },
   "approved": [
     "SPY|turtle2",
@@ -111,5 +111,6 @@
     "connected": false,
     "name": null,
     "ownerApproved": false
-  }
+  },
+  "halts": []
 }

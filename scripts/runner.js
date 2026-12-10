@@ -60,13 +60,15 @@ const trim = t => ({ t0: t.t0, t1: t.t1, side: t.side, entry: t.entry, exit: t.e
   const approved = new Set(cfg.approved || []);
   if (approved.size && !state.accountStart) { state.accountStart = asOf; log("account track record starts", new Date(asOf).toISOString()); }
   if (!approved.size) delete state.accountStart;
-  const riskCfg = Object.assign({}, cfg.risk, { startEquity: cfg.account.startEquity, asOf });
+  // prices used to flatten at each kill-switch time: first daily close at/after the halt (or the latest close)
+  const haltPx = {}; for (const h of cfg.halts || []) for (const [sym, d] of Object.entries(series)) { const b = d.bars.find(x => x.t >= h.from - 864e5 + 1) || d.bars[d.bars.length - 1]; (haltPx[sym] = haltPx[sym] || {})[h.from] = b.c; }
+  const riskCfg = Object.assign({}, cfg.risk, { startEquity: cfg.account.startEquity, asOf, halts: cfg.halts || [], haltPx });
   const oosStart = Math.min(...results.map(r => r.from + (r.to - r.from) * 0.7));
   const live = G.accountSim(mkCands(approved), Object.assign({}, riskCfg, { start: state.accountStart || asOf }));
-  const oosBook = G.accountSim(mkCands(proposed), Object.assign({}, riskCfg, { start: oosStart }));
+  const oosBook = G.accountSim(mkCands(proposed), Object.assign({}, riskCfg, { start: oosStart, halts: [] }));
   const readiness = G.liveReadiness(live, cfg.broker);
   const strip = a => Object.assign({}, a, { fills: a.fills.slice(0, 1500), log: a.log.slice(0, 600), closed: a.closed.slice(0, 1500) });
-  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
+  const out = { meta: { built: Date.now(), asOf, demo: DEMO, account: cfg.account, risk: cfg.risk, errors, halts: cfg.halts || [], repo: process.env.GITHUB_REPOSITORY || "Abhinavsatyapu/gti-trader-intel", approved: [...approved], proposed: [...proposed], liveRules: G.LIVE_RULES, refinements: G.REFINEMENTS.map(r => ({ id: r.id, label: r.label })) },
     research: R, results, account: strip(live), oosBook: strip(oosBook), readiness };
   fs.mkdirSync(path.join(ROOT, "docs"), { recursive: true });
   const json = JSON.stringify(out); const enc = await seal(json);

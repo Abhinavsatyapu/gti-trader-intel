@@ -53,6 +53,11 @@ a{color:var(--cy)}.small{font-size:11px}.sec{display:none}.sec.on{display:block}
 #login label{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mu);margin:12px 0 5px}
 #login input{width:100%;padding:10px 11px;font-size:15px}#login button{width:100%;margin-top:18px;padding:10px;background:var(--acc);color:#0b0e13;border-color:var(--acc);font-weight:700;font-size:14px}
 #login .err{color:var(--dn);font-size:12px;min-height:16px;margin-top:10px}#logout{margin-left:8px}
+#kill{background:#7f1d1d;border-color:#ef4444;color:#fff;font-weight:800;letter-spacing:.06em}#kill:hover{background:#b91c1c}#kill.resume{background:#0d2418;border-color:#22c55e;color:#22c55e}
+.halted{background:#3b0d0d;border-bottom:1px solid #ef4444;color:#fecaca;padding:7px 16px;font:600 12px var(--mono);letter-spacing:.04em}
+#kmodal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:80}#kmodal.on{display:flex}
+#kmodal .in{width:min(460px,92vw);background:var(--p1);border:1px solid #ef4444;border-radius:8px;padding:20px}#kmodal h2{margin:0 0 8px;color:#fca5a5;font-size:16px}
+#kmodal p{color:var(--mu);font-size:12.5px}#kmodal input{width:100%;margin-top:6px}#kmodal .row{display:flex;gap:8px;margin-top:14px}#kmodal .row button{flex:1;padding:9px}
 .lv{display:inline-flex;align-items:center;gap:6px;font:600 10.5px var(--mono);padding:3px 8px;border-radius:3px;border:1px solid #1f5f38;color:var(--up);background:#0d2418}
 .lv.off{border-color:var(--ln2);color:var(--mu);background:transparent}.lv i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pl 1.4s infinite}
 @keyframes pl{50%{opacity:.25}}.flash-up{animation:fu .9s}.flash-dn{animation:fd .9s}@keyframes fu{from{background:rgba(34,197,94,.35)}}@keyframes fd{from{background:rgba(239,68,68,.35)}}
@@ -63,11 +68,14 @@ a{color:var(--cy)}.small{font-size:11px}.sec{display:none}.sec.on{display:block}
   <div class="logo">GTI<span>Multi-Strategy Book</span></div>
   <span class="pill" id="acct">—</span><span class="pill env" id="env">SIM</span>
   <label class="small mu">Book <select id="book"></select></label>
-  <div class="hdr-r"><span class="lv off" id="lvb"><i></i>CONNECTING</span><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span><button id="logout">Sign out</button></div>
+  <div class="hdr-r"><span class="lv off" id="lvb"><i></i>CONNECTING</span><span><span class="dot"></span><span id="asof">—</span></span><span id="ref"></span><button id="kill">■ KILL SWITCH</button><button id="logout">Sign out</button></div>
 </header>
-<div class="strip" id="strip"></div><div class="kpis" id="kpis"></div>
+<div id="hbar"></div><div class="strip" id="strip"></div><div class="kpis" id="kpis"></div>
 <nav id="nav"></nav>
 <main id="main"></main>
+<div id="kmodal"><div class="in"><h2 id="kt">Kill switch</h2><p id="kd"></p>
+<div id="ktok"><p style="margin-top:12px">One-tap control needs a GitHub fine-grained token for <b>gti-trader-intel</b> with <b>Actions: Read and write</b>. It is stored only in this browser. Without it, the button opens GitHub where you tap <b>Run workflow</b>.</p><input id="kti" type="password" placeholder="github_pat_… (optional)"></div>
+<div class="row"><button id="kc">Cancel</button><button id="kgo" style="background:#b91c1c;border-color:#ef4444;color:#fff;font-weight:700">Confirm</button></div><p id="km" style="margin-top:10px"></p></div></div>
 <div class="drawer" id="drawer"><div class="in" id="drawerIn"></div></div>
 <div id="login"><form autocomplete="on"><div class="logo">GTI<span>Multi-Strategy Book</span></div><div class="sub">Authorised users only</div>
 <label for="lu">Username</label><input id="lu" name="username" autocomplete="username" autocapitalize="off" spellcheck="false">
@@ -118,7 +126,7 @@ function kpis() {
   const K = [["Net Asset Value", money0(b.nav), "start " + money0(b.startEquity)], ["Day P&L", `<span class="${cls(b.dayPnl)}">${money(b.dayPnl, 1)}</span>`, pct(b.dayPnl / b.nav, 2, 1)],
     ["Realized P&L", `<span class="${cls(b.realized)}">${money(b.realized, 1)}</span>`, s.trades + " closed"], ["Unrealized P&L", `<span class="${cls(b.unrealized)}">${money(b.unrealized, 1)}</span>`, b.open.length + " open"],
     ["Total Return", `<span class="${cls(ret)}">${pct(ret, 2, 1)}</span>`, "since " + dt(b.start)], ["Gross / Net Exp.", pct(b.grossPct, 0) + " / " + pct(b.netPct, 0), money0(b.gross)],
-    ["Open Risk", money0(b.openRisk), pct(b.openRisk / b.nav, 2)], ["Win Rate", pct(s.winRate, 1), "PF " + f2(s.pf)], ["Max Drawdown", `<span class="dn">${pct(-s.maxDD, 2)}</span>`, b.halted ? '<span class="dn">KILL SWITCH</span>' : "limit " + pct(D.meta.risk.killSwitchDD, 0)]];
+    ["Open Risk", money0(b.openRisk), pct(b.openRisk / b.nav, 2)], ["Win Rate", pct(s.winRate, 1), "PF " + f2(s.pf)], ["Max Drawdown", `<span class="dn">${pct(-s.maxDD, 2)}</span>`, haltOn() ? '<span class="dn">HALTED</span>' : D.meta.risk.killSwitchDD ? "limit " + pct(D.meta.risk.killSwitchDD, 0) : "no auto stop"]];
   $("#kpis").innerHTML = K.map(k => `<div class="kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
 }
 function nav() { $("#nav").innerHTML = TABS.map(t => `<a class="${t[0] === TAB ? "on" : ""}" data-t="${t[0]}">${t[1]}</a>`).join(""); document.querySelectorAll("#nav a").forEach(a => a.onclick = () => { TAB = a.dataset.t; location.hash = TAB; render(); }); }
@@ -211,13 +219,13 @@ function secRisk() { const b = book(), r = D.meta.risk, nav = b.nav; const per =
   return notice() + `<div class="grid g11"><div class="card"><h3>Limit utilisation</h3>
   ${lim("Open positions", b.open.length, r.maxOpen, b.open.length + " / " + r.maxOpen)}
   ${Object.keys(ASSETL).filter(a => per[a]).map(a => lim("  " + ASSETL[a], per[a], r.maxPerClass, per[a] + " / " + r.maxPerClass)).join("")}
-  ${lim("Day loss vs limit", Math.max(0, -b.dayPnl), r.dailyLossLimit * nav, money0(Math.min(0, b.dayPnl)) + " / " + money0(-r.dailyLossLimit * nav))}
-  ${lim("Drawdown vs kill switch", curDD, r.killSwitchDD, pct(curDD, 2) + " / " + pct(r.killSwitchDD, 0))}
+  ${r.dailyLossLimit ? lim("Day loss vs limit", Math.max(0, -b.dayPnl), r.dailyLossLimit * nav, money0(Math.min(0, b.dayPnl)) + " / " + money0(-r.dailyLossLimit * nav)) : ""}
+  ${r.killSwitchDD ? lim("Drawdown vs kill switch", curDD, r.killSwitchDD, pct(curDD, 2) + " / " + pct(r.killSwitchDD, 0)) : lim("Current drawdown", curDD, 0.3, pct(curDD, 2))}
   ${lim("Open risk (sum of stops)", b.openRisk, r.riskPerTrade * r.maxOpen * nav, money0(b.openRisk))}
   ${lim("Gross exposure", b.grossPct, 3, pct(b.grossPct, 0))}
-  <div class="pad small mu">Risk per trade ${pct(r.riskPerTrade, 2)} of NAV · max ${r.maxOpen} positions · max ${r.maxPerClass} per asset class · daily loss limit ${pct(r.dailyLossLimit, 1)} · kill switch at ${pct(r.killSwitchDD, 0)} drawdown${b.halted ? ' · <b class="dn">KILL SWITCH TRIGGERED</b>' : ""}</div></div>
+  <div class="pad small mu">Risk per trade ${pct(r.riskPerTrade, 2)} of NAV · max ${r.maxOpen} positions · max ${r.maxPerClass} per asset class · daily loss limit ${r.dailyLossLimit ? pct(r.dailyLossLimit, 1) : "off"} · automatic drawdown stop ${r.killSwitchDD ? pct(r.killSwitchDD, 0) : "off"} · manual kill switch ${haltOn() ? "ACTIVE" : "armed"}${b.halted ? ' · <b class="dn">KILL SWITCH TRIGGERED</b>' : ""}</div></div>
   <div class="card"><h3>Exposure by asset class</h3>${table("expo", [{ h: "Asset class", v: r => r[0], f: r => ASSETL[r[0]] || r[0] }, { h: "Gross", n: 1, v: r => r[1].g, f: r => money0(r[1].g) }, { h: "Net", n: 1, v: r => r[1].n, f: r => `<span class="${cls(r[1].n)}">${money0(r[1].n, 1)}</span>` }, { h: "% NAV", n: 1, v: r => r[1].g / nav, f: r => pct(r[1].g / nav, 1) }, { h: "Risk at stops", n: 1, v: r => r[1].risk, f: r => money0(r[1].risk) }], Object.entries(expo), { empty: "No exposure" })}
-  <div class="kv" style="margin-top:1px">${[["Peak-to-trough DD", pct(dd, 2)], ["Current DD", pct(curDD, 2)], ["Kill switch", b.halted ? "TRIGGERED" : "armed"], ["Largest position", b.open.length ? money0(Math.max(...b.open.map(o => o.notional))) : "—"]].map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("")}</div></div></div>`; }
+  <div class="kv" style="margin-top:1px">${[["Peak-to-trough DD", pct(dd, 2)], ["Current DD", pct(curDD, 2)], ["Kill switch", haltOn() ? "ACTIVE" : "armed (manual)"], ["Largest position", b.open.length ? money0(Math.max(...b.open.map(o => o.notional))) : "—"]].map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("")}</div></div></div>`; }
 function secLab() { const strats = D.research.strategies.filter(s => s.engineId).map(s => s.engineId), approved = new Set(D.meta.approved);
   const head = `<tr><th>Instrument</th><th>Class</th>${strats.map(s => `<th style="text-align:center">${esc(SNAME(s)).replace(/ \(.*/, "")}</th>`).join("")}<th>Selection</th></tr>`;
   const rows = D.results.map(r => `<tr><td><b>${esc(r.sym)}</b></td><td class="mu small">${ASSETL[r.asset]}</td>${strats.map(s => { const row = r.rows.find(x => x.strat === s); if (!row) return `<td><span class="mu small">n/a</span></td>`;
@@ -277,7 +285,7 @@ function secExecution() { const rd = D.readiness; const wk = []; for (const r of
 const LIVE = {}, TAPE = [], LSRC = { crypto: null, fx: null, us: null }; let LIVE_ON = false, lastPaint = 0;
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 const resBy = sym => D.results.find(r => r.sym === sym);
-function setPx(sym, px, src) { if (!(px > 0)) return; const r0 = resBy(sym); if (r0 && Math.abs(px / r0.last - 1) > 0.25) return; // reject bad ticks (>25% from last close) const o = LIVE[sym]; LIVE[sym] = { px, t: Date.now(), src, prev: o ? o.px : null }; }
+function setPx(sym, px, src) { if (!(px > 0)) return; const r0 = resBy(sym); if (r0 && Math.abs(px / r0.last - 1) > 0.25) return; /* reject bad ticks (>25% from last close) */ const o = LIVE[sym]; LIVE[sym] = { px, t: Date.now(), src, prev: o ? o.px : null }; }
 async function pollCrypto() { const syms = D.results.filter(r => r.asset === "crypto").map(r => r.sym); if (!syms.length) return;
   const q = encodeURIComponent(JSON.stringify(syms.map(s => s + "USDT")));
   for (const h of ["https://data-api.binance.vision", "https://api.binance.com"]) { try { const j = await (await fetch(`${h}/api/v3/ticker/price?symbols=${q}`)).json();
@@ -331,8 +339,25 @@ function secLive() { const b = book(), key = lsGet("gti_finnhub");
 function after_live() { const sv = $("#fks"); if (sv) sv.onclick = () => { const v = $("#fk").value.trim(); if (v.length >= 16) { lsSet("gti_finnhub", v); LSRC.us = null; tape("info", "Finnhub key saved in this browser"); render(); } };
   const rm = $("#fkx"); if (rm) rm.onclick = () => { lsSet("gti_finnhub", null); LSRC.us = null; render(); }; }
 
+
+// ================= KILL SWITCH =================
+const haltOn = () => (D.meta.halts || []).some(h => !h.to);
+function killUI() { const k = $("#kill"); if (!k) return; const on = haltOn(); k.textContent = on ? "▶ RESUME TRADING" : "■ KILL SWITCH"; k.className = on ? "resume" : "";
+  const h = (D.meta.halts || []).find(x => !x.to); $("#hbar").innerHTML = on ? `<div class="halted">■ TRADING HALTED by kill switch since ${dtt(h.from)} UTC — no new entries; open positions were closed at the halt price.</div>` : ""; }
+function killModal() { const on = haltOn(), act = on ? "resume" : "halt"; $("#kt").textContent = on ? "Resume trading?" : "Activate kill switch?";
+  $("#kd").innerHTML = on ? "New entries are allowed again from the next run. Positions closed by the kill switch are not reopened; strategies re-enter on their next signal." : "<b>All new entries stop and every open position is closed</b> at the latest price. Takes effect within about 3 minutes, once GitHub rebuilds the book.";
+  const tok = lsGet("gti_gh"); $("#ktok").style.display = tok ? "none" : ""; $("#km").textContent = ""; $("#kgo").textContent = on ? "Resume" : "HALT EVERYTHING";
+  $("#kmodal").classList.add("on"); $("#kc").onclick = () => $("#kmodal").classList.remove("on");
+  $("#kgo").onclick = async () => { const repo = D.meta.repo || "Abhinavsatyapu/gti-trader-intel"; let t = lsGet("gti_gh"); const typed = $("#kti").value.trim(); if (typed) { lsSet("gti_gh", typed); t = typed; }
+    if (!t) { window.open(`https://github.com/${repo}/actions/workflows/kill.yml`, "_blank"); $("#km").innerHTML = `Opened GitHub → tap <b>Run workflow</b>, choose <b>${act}</b>, then <b>Run workflow</b>.`; return; }
+    $("#km").textContent = "Sending…";
+    try { const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/kill.yml/dispatches`, { method: "POST", headers: { Authorization: "Bearer " + t, Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { action: act } }) });
+      if (r.status === 204) { $("#km").innerHTML = `<span class="${act === "halt" ? "dn" : "up"}">${act === "halt" ? "Kill switch sent." : "Resume sent."}</span> The book updates in about 3 minutes.`; tape(act === "halt" ? "bad" : "good", act === "halt" ? "KILL SWITCH activated — halting new entries and flattening" : "Trading resumed"); }
+      else if (r.status === 401 || r.status === 403 || r.status === 404) { lsSet("gti_gh", null); $("#km").innerHTML = '<span class="dn">GitHub rejected the token (needs Actions: Read and write on gti-trader-intel). Removed it — try again.</span>'; }
+      else $("#km").textContent = "GitHub error " + r.status; } catch (e) { $("#km").textContent = "Network error — try again"; } }; }
+
 const SEC = { live: secLive, portfolio: secPortfolio, positions: secPositions, blotter: secBlotter, trades: secTrades, risk: secRisk, lab: secLab, instruments: secInstruments, regimes: secRegimes, research: secResearch, execution: secExecution };
-function render() { if (!SEC[TAB]) TAB = "live"; header(); kpis(); nav(); $("#main").innerHTML = SEC[TAB]();
+function render() { if (!SEC[TAB]) TAB = "live"; header(); killUI(); kpis(); nav(); $("#main").innerHTML = SEC[TAB]();
   if (TAB === "portfolio") after_portfolio(); if (TAB === "live") after_live(); if (TAB === "lab") after_lab(); if (TAB === "blotter") wireFilters(applyF(book().fills), "blotter"); if (TAB === "trades") wireFilters(applyF(book().closed), "trades");
   document.querySelectorAll("tr[data-k]").forEach(tr => tr.onclick = () => {}); wireTables(); }
 async function loadData() { if (location.protocol.startsWith("http")) { try { return await openBox(await (await fetch("data.enc.json", { cache: "no-store" })).json()); } catch (e) {} } return openBox(EMBED); }
@@ -340,7 +365,7 @@ async function start() {
   D = await loadData(); document.getElementById("login").remove();
   if (!D.meta.approved.length) BOOK = "oos"; render(); startLive(); window.onresize = () => { clearTimeout(window._rz); window._rz = setTimeout(render, 150); };
   $("#drawer").onclick = e => { if (e.target.id === "drawer") e.target.classList.remove("on"); };
-  $("#logout").onclick = () => { try { sessionStorage.removeItem("gti_s"); } catch (e) {} location.reload(); };
+  $("#kill").onclick = killModal; $("#logout").onclick = () => { try { sessionStorage.removeItem("gti_s"); } catch (e) {} location.reload(); };
   if (location.protocol.startsWith("http")) { let left = 120; setInterval(async () => { left--; $("#ref").textContent = "refresh " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
       if (left <= 0) { left = 120; try { const n = await loadData(); if (n.meta.built !== D.meta.built) { D = n; render(); } } catch (e) {} } }, 1000); }
 }

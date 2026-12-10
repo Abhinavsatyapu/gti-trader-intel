@@ -1,0 +1,33 @@
+name: GTI kill switch
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "halt = stop new trades and close all positions; resume = start trading again"
+        required: true
+        type: choice
+        options: [halt, resume]
+permissions:
+  contents: write
+  actions: write
+concurrency: { group: gti-kill, cancel-in-progress: false }
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update config
+        run: |
+          node -e '
+            const fs=require("fs"),c=JSON.parse(fs.readFileSync("config.json"));c.halts=c.halts||[];
+            const now=Date.now(),open=c.halts.find(h=>!h.to);
+            if(process.argv[1]==="halt"&&!open)c.halts.push({from:now,to:null});
+            if(process.argv[1]==="resume"&&open)open.to=now;
+            fs.writeFileSync("config.json",JSON.stringify(c,null,2));console.log(JSON.stringify(c.halts));' "${{ inputs.action }}"
+      - name: Commit and rebuild
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "gti-bot"; git config user.email "gti-bot@users.noreply.github.com"
+          git add config.json; git diff --cached --quiet || git commit -m "Kill switch: ${{ inputs.action }}"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
+          gh workflow run gti.yml --ref main
